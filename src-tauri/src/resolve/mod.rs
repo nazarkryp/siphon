@@ -5,6 +5,7 @@ mod dood;
 mod hls;
 mod lulustream;
 mod page;
+mod xvideosharing;
 mod ytdlp;
 
 use std::collections::HashMap;

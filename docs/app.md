@@ -42,6 +42,9 @@ When you add a link, Siphon tries these steps in this order. It stops at the fir
    A Lulustream page gives the original file through its download pages. Siphon opens them and
    sends the download form, as JDownloader does. If the site offers no download, Siphon takes the
    player's HLS stream.
+   An XVideoSharing page (xvideosharing.com and sites with the same software) often hides the player
+   setup in packed JavaScript. Siphon unpacks it and takes the best stream, or opens the site's embed
+   page first.
 
 If more than one stream or quality is found, you choose one. The best quality is selected by default.
 
