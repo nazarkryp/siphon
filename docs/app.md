@@ -37,7 +37,8 @@ When you add a link, Siphon tries these steps in this order. It stops at the fir
    playlist.
 3. **yt-dlp.** yt-dlp is installed and knows the site. yt-dlp returns the available formats.
 4. **Page scan.** Siphon loads the HTML page and finds `<video>` and `<source>` tags and `.m3u8`
-   and `.mp4` links.
+   and `.mp4` links. A DoodStream page has no video link in its HTML. Siphon asks the site's
+   `/pass_md5/` address for the video link, as the site's own player does.
 
 If more than one stream or quality is found, you choose one. The best quality is selected by default.
 

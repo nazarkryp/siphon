@@ -1,13 +1,13 @@
-//! Step 4: find video links in the HTML of a page.
+//! Step 4: find video links in the HTML of a page. DoodStream pages go to `dood.rs`.
 
 use std::sync::LazyLock;
 
 use futures_util::StreamExt;
 use regex::Regex;
 use reqwest::Client;
-use reqwest::header::HeaderMap;
+use reqwest::header::{HeaderMap, SET_COOKIE};
 
-use super::{Choice, direct, hls};
+use super::{Choice, direct, dood, hls};
 use crate::model::Stream;
 use crate::net::DlError;
 use crate::util;
@@ -27,14 +27,29 @@ static TITLE: LazyLock<Regex> =
 
 type Found = Vec<(Stream, Vec<Choice>)>;
 
+pub(super) struct Page {
+    pub html: String,
+    /// The address after redirects.
+    pub url: String,
+    /// The `Set-Cookie` values as one `Cookie` header value. Siphon keeps no cookie store.
+    pub cookie: Option<String>,
+}
+
 pub async fn scan(
     client: &Client,
     url: &str,
     headers: &HeaderMap,
 ) -> Result<(Found, String), DlError> {
-    let (html, final_url) = fetch_page(client, url, headers).await?;
-    let title = page_title(&html);
-    let links = find_media_links(&html, &final_url);
+    let page = fetch_page(client, url, headers).await?;
+    if let Some(found) = dood::resolve(client, &page, headers).await {
+        let (stream, choice) = found?;
+        return Ok((
+            vec![(stream, vec![choice])],
+            "Found a DoodStream video.".into(),
+        ));
+    }
+    let title = page_title(&page.html);
+    let links = find_media_links(&page.html, &page.url);
     if links.is_empty() {
         return Ok((Vec::new(), "The page has no video links.".into()));
     }
@@ -78,11 +93,11 @@ async fn check_link(
     }
 }
 
-async fn fetch_page(
+pub(super) async fn fetch_page(
     client: &Client,
     url: &str,
     headers: &HeaderMap,
-) -> Result<(String, String), DlError> {
+) -> Result<Page, DlError> {
     let resp = client
         .get(url)
         .headers(headers.clone())
@@ -93,6 +108,16 @@ async fn fetch_page(
         return Err(DlError::from_status(resp.status()));
     }
     let final_url = resp.url().to_string();
+    let cookies: Vec<&str> = resp
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|v| v.split(';').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .collect();
+    let cookie = (!cookies.is_empty()).then(|| cookies.join("; "));
     let mut body = resp.bytes_stream();
     let mut bytes = Vec::new();
     while let Some(chunk) = body.next().await {
@@ -102,10 +127,14 @@ async fn fetch_page(
             break;
         }
     }
-    Ok((String::from_utf8_lossy(&bytes).into_owned(), final_url))
+    Ok(Page {
+        html: String::from_utf8_lossy(&bytes).into_owned(),
+        url: final_url,
+        cookie,
+    })
 }
 
-fn page_title(html: &str) -> Option<String> {
+pub(super) fn page_title(html: &str) -> Option<String> {
     let raw = TITLE.captures(html)?.get(1)?.as_str();
     let text = unescape_html(raw)
         .split_whitespace()

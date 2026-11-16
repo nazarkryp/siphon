@@ -1,6 +1,7 @@
 //! Turns a link into downloadable streams: direct file → HLS playlist → yt-dlp → page scan.
 
 mod direct;
+mod dood;
 mod hls;
 mod page;
 mod ytdlp;

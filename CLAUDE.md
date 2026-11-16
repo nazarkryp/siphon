@@ -24,7 +24,7 @@ A change is done when all of these are green:
    1. `direct.rs`: a `Range: bytes=0-0` probe classifies the response as file, playlist or page.
    2. `hls.rs`: reads a master or media playlist and gives one quality per variant.
    3. `ytdlp.rs`: runs `yt-dlp -J` and pairs video-only formats with audio.
-   4. `page.rs`: scans the HTML for media links.
+   4. `page.rs`: scans the HTML for media links. A DoodStream page (detected from its HTML, not from a domain list) goes to `dood.rs` first: `/d/` page → iframe `/e/` page → `GET /pass_md5/…` (Referer, `X-Requested-With`, the page's Set-Cookie) → `<answer>?token=<t>&expiry=<ms>`. The CDN source keeps `Referer: <site origin>/`. A captcha page fails with a clear message.
 
    The result holds a `Choice` (a `JobSpec`) for each stream and quality. `Core` caches it by `resolveId` for 1 hour.
 2. **Add** (`core.rs` `add_download`): the `Choice` becomes a `StoredDownload` with three parts:
