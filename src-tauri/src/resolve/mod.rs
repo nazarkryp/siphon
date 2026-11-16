@@ -3,6 +3,7 @@
 mod direct;
 mod dood;
 mod hls;
+mod lulustream;
 mod page;
 mod ytdlp;
 

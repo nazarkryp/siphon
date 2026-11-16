@@ -39,6 +39,9 @@ When you add a link, Siphon tries these steps in this order. It stops at the fir
 4. **Page scan.** Siphon loads the HTML page and finds `<video>` and `<source>` tags and `.m3u8`
    and `.mp4` links. A DoodStream page has no video link in its HTML. Siphon asks the site's
    `/pass_md5/` address for the video link, as the site's own player does.
+   A Lulustream page gives the original file through its download pages. Siphon opens them and
+   sends the download form, as JDownloader does. If the site offers no download, Siphon takes the
+   player's HLS stream.
 
 If more than one stream or quality is found, you choose one. The best quality is selected by default.
 

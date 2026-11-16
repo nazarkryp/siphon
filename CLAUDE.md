@@ -25,6 +25,7 @@ A change is done when all of these are green:
    2. `hls.rs`: reads a master or media playlist and gives one quality per variant.
    3. `ytdlp.rs`: runs `yt-dlp -J` and pairs video-only formats with audio.
    4. `page.rs`: scans the HTML for media links. A DoodStream page (detected from its HTML, not from a domain list) goes to `dood.rs` first: `/d/` page → iframe `/e/` page → `GET /pass_md5/…` (Referer, `X-Requested-With`, the page's Set-Cookie) → `<answer>?token=<t>&expiry=<ms>`. The CDN source keeps `Referer: <site origin>/`. A captcha page fails with a clear message.
+      A Lulustream page (a known domain, or the "© LuluStream" footer or title, plus a 12-character file id in the path) goes to `lulustream.rs`. As in JDownloader, it asks for the original file first: `/d/<id>` → best of `/d/<id>_x|o|h|n|l` → the form `op=download_orig` → the "Direct Download Link". When the site offers no download, it takes the player source (`file:"…m3u8"`, also inside packed `eval(function(p,a,c,k,e,d)…)` JavaScript) from the page or from `/e/<id>` and gives it to `hls.rs`. The sources keep `Referer: <site origin>/`. A removed, processing or captcha page fails with a clear message.
 
    The result holds a `Choice` (a `JobSpec`) for each stream and quality. `Core` caches it by `resolveId` for 1 hour.
 2. **Add** (`core.rs` `add_download`): the `Choice` becomes a `StoredDownload` with three parts:

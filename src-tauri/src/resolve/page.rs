@@ -48,6 +48,9 @@ pub async fn scan(
             "Found a DoodStream video.".into(),
         ));
     }
+    if let Some(found) = super::lulustream::resolve(client, &page, headers).await {
+        return Ok((vec![found?], "Found a Lulustream video.".into()));
+    }
     let title = page_title(&page.html);
     let links = find_media_links(&page.html, &page.url);
     if links.is_empty() {
@@ -143,7 +146,7 @@ pub(super) fn page_title(html: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn unescape_html(s: &str) -> String {
+pub(super) fn unescape_html(s: &str) -> String {
     s.replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&#x27;", "'")
