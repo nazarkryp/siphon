@@ -48,6 +48,9 @@ pub async fn scan(
             "Found a DoodStream video.".into(),
         ));
     }
+    if let Some(found) = super::xvideosharing::resolve(client, &page, headers).await {
+        return Ok((vec![found?], "Found an XVideoSharing video.".into()));
+    }
     let title = page_title(&page.html);
     let links = find_media_links(&page.html, &page.url);
     if links.is_empty() {

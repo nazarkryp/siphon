@@ -39,6 +39,9 @@ When you add a link, Siphon tries these steps in this order. It stops at the fir
 4. **Page scan.** Siphon loads the HTML page and finds `<video>` and `<source>` tags and `.m3u8`
    and `.mp4` links. A DoodStream page has no video link in its HTML. Siphon asks the site's
    `/pass_md5/` address for the video link, as the site's own player does.
+   An XVideoSharing page (xvideosharing.com and sites with the same software) often hides the player
+   setup in packed JavaScript. Siphon unpacks it and takes the best stream, or opens the site's embed
+   page first.
 
 If more than one stream or quality is found, you choose one. The best quality is selected by default.
 

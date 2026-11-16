@@ -4,6 +4,7 @@ mod direct;
 mod dood;
 mod hls;
 mod page;
+mod xvideosharing;
 mod ytdlp;
 
 use std::collections::HashMap;
