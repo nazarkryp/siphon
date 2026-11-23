@@ -15,6 +15,10 @@
   gap: var(--space-4);
 }
 
+.link-form__fetch {
+  padding: 0 var(--space-9);
+}
+
 .link-field {
   flex: 1;
   min-width: 0;
@@ -315,6 +319,28 @@
   white-space: normal;
 }
 
+/* A text with a link after it. The link goes to the next line when both do not fit, so it is
+   never cut off by "…". */
+.queue-row__sub--wrap {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  white-space: normal;
+}
+
+.queue-row__sub--wrap > * {
+  white-space: nowrap;
+}
+
+.queue-row__sub--wrap .btn--link {
+  font-size: inherit;
+}
+
+.queue-row--selected .queue-row__sub--wrap .btn--link,
+.queue-row--expanded .queue-row__sub--wrap .btn--link {
+  color: var(--color-link-strong);
+}
+
 .queue-row__progress {
   min-width: 0;
 }
@@ -350,6 +376,23 @@
 .queue-row__hint {
   margin-top: var(--space-1);
   font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+/* Actions inside a row message ("Download again", "Remove from list"). */
+.queue-row__links {
+  margin-top: var(--space-2);
+  display: flex;
+  gap: var(--space-5);
+  font-size: var(--font-size-xs);
+}
+
+.queue-row--selected .queue-row__links .btn--link,
+.queue-row--expanded .queue-row__links .btn--link {
+  color: var(--color-link-strong);
+}
+
+.queue-row__links .queue-row__link-quiet {
   color: var(--color-text-secondary);
 }
 

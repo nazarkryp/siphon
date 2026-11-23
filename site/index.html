@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siphon · Download videos and files</title>
+<meta name="description" content="Siphon is a small desktop app for Windows and macOS. Paste a link, and Siphon finds the video or file behind it and downloads it fast.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<!-- Built from tailwind.css: npm run site:build -->
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="mx-auto box-content flex max-w-300 flex-wrap items-center justify-between gap-x-8 gap-y-2 px-gutter py-4">
+  <a href="#top" class="inline-flex min-h-11 items-center text-wordmark font-bold">Siphon</a>
+  <nav aria-label="Main" class="flex flex-wrap items-center gap-x-6 gap-y-1 text-small font-medium">
+    <a href="#features" class="inline-flex min-h-11 items-center underline-offset-3 hover:underline">Features</a>
+    <a href="#download" class="inline-flex min-h-11 items-center rounded-full bg-accent px-4.5 text-white hover:bg-accent-hover">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <section class="mx-auto box-content flex max-w-300 flex-wrap items-end justify-between gap-x-16 gap-y-7 px-gutter pt-[clamp(2.5rem,6vw,5rem)] pb-[clamp(2.5rem,5vw,4rem)]">
+    <h1 class="min-w-0 flex-[999_1_32.5rem] text-display font-semibold text-balance">Paste a link. Get the video.</h1>
+    <div class="flex max-w-105 flex-[1_1_20rem] flex-col items-start gap-5">
+      <p class="text-lede text-pretty text-ink-2">Download managers are bloated, with accounts, captcha tools and menus you never open. Siphon only finds the video or file behind a link and downloads it, fast.</p>
+      <a href="#download" class="inline-flex min-h-13 items-center gap-2.5 rounded-full bg-accent px-6.5 font-medium text-white hover:bg-accent-hover">
+        Download Siphon
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>
+      </a>
+      <p class="font-mono text-meta text-accent-ink">0.1.0 · [2026-MM-DD] · Windows, macOS</p>
+    </div>
+  </section>
+
+  <!-- The images in img/ are screens of docs/Siphon.html, rendered at 2x. -->
+  <section aria-label="Siphon main window" class="mx-auto max-w-316 px-[clamp(0.5rem,2vw,2rem)] pb-section">
+    <div class="overflow-hidden rounded-[clamp(1.125rem,2.2vw,1.75rem)] bg-tint px-[clamp(1rem,4vw,3rem)] pt-[clamp(1rem,4vw,3rem)]">
+      <img src="img/queue.webp" width="1200" height="940" fetchpriority="high" alt="The Siphon download list with a download in each status: downloading, merging, converting, paused, queued, needs ffmpeg, done, file missing and failed." class="block w-full rounded-t-[0.875rem] border border-b-0 border-ink/14 bg-white shadow-window">
+    </div>
+  </section>
+
+  <section id="features" class="mx-auto box-content flex max-w-300 flex-col gap-[clamp(2.5rem,6vw,4.5rem)] px-gutter pb-section">
+    <h2 class="max-w-205 text-h2 font-semibold text-balance">Only what a download needs.</h2>
+
+    <div class="flex flex-wrap items-center gap-x-16 gap-y-6">
+      <div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-3">
+        <span class="font-mono text-meta text-accent-ink">01</span>
+        <h3 class="text-h3 font-semibold text-balance">Paste a link, get the stream</h3>
+        <p class="text-pretty text-ink-2">Siphon looks for a direct file, an HLS playlist, a site that <span class="whitespace-nowrap">yt-dlp</span> knows and video links on the page. You see each quality with its size, and the best one is already selected.</p>
+      </div>
+      <div class="min-w-0 flex-[2_1_26.25rem] overflow-hidden rounded-[1.125rem] bg-tint p-[clamp(0.75rem,3vw,2rem)]">
+        <img src="img/add-link-streams.webp" width="870" height="508" loading="lazy" alt="The Add link dialog. Direct file, HLS playlist and yt-dlp found nothing, the page scan found 4 streams, and the best quality, 1080p, is selected." class="block w-full rounded-[0.625rem] border border-ink/10 bg-white shadow-shot">
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-16 gap-y-6">
+      <div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-3">
+        <span class="font-mono text-meta text-accent-ink">02</span>
+        <h3 class="text-h3 font-semibold text-balance">Fast, and it continues after a stop</h3>
+        <p class="text-pretty text-ink-2">Each file downloads over parallel connections, and HLS segments download in parallel too. A paused or interrupted download continues where it stopped, also after a restart.</p>
+      </div>
+      <div class="min-w-0 flex-[2_1_26.25rem] overflow-hidden rounded-[1.125rem] bg-tint p-[clamp(0.75rem,3vw,2rem)]">
+        <img src="img/progress.webp" width="900" height="606" loading="lazy" alt="Three open download rows: an HLS video with 8 segments in parallel, a file split over 8 connections, and a video and its audio downloading as two streams." class="block w-full rounded-[0.625rem] border border-ink/10 bg-white shadow-shot">
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-16 gap-y-6">
+      <div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-3">
+        <span class="font-mono text-meta text-accent-ink">03</span>
+        <h3 class="text-h3 font-semibold text-balance">One file that plays everywhere</h3>
+        <p class="text-pretty text-ink-2">ffmpeg joins the video, the audio and the subtitles into one file, without a re-encode. A VP9 or AV1 video can be saved as an MP4 that every player opens.</p>
+      </div>
+      <div class="min-w-0 flex-[2_1_26.25rem] overflow-hidden rounded-[1.125rem] bg-tint p-[clamp(0.75rem,3vw,2rem)]">
+        <img src="img/add-link-format.webp" width="870" height="607" loading="lazy" alt="The qualities of a YouTube video. The WebM rows say Not for QuickTime. Below are the Subtitles menu and the checked Save in a compatible format box." class="block w-full rounded-[0.625rem] border border-ink/10 bg-white shadow-shot">
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-16 gap-y-6">
+      <div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-3">
+        <span class="font-mono text-meta text-accent-ink">04</span>
+        <h3 class="text-h3 font-semibold text-balance">Copy a link, Siphon asks</h3>
+        <p class="text-pretty text-ink-2">When you copy a link to a video page or a file, Siphon asks if it should add it. With smart prefetch, it finds the streams before you click Add.</p>
+      </div>
+      <div class="flex aspect-16/10 min-w-0 flex-[2_1_26.25rem] items-center justify-center overflow-hidden rounded-[1.125rem] bg-tint p-[clamp(0.75rem,3vw,2rem)]">
+        <img src="img/clipboard-prompt.webp" width="462" height="193" loading="lazy" alt="The clipboard prompt: Add this link to Siphon? It shows the copied YouTube link, with the buttons Ignore and Add." class="block w-full max-w-[462px]">
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-night text-paper">
+    <div class="mx-auto box-content flex max-w-300 flex-col gap-[clamp(2.25rem,5vw,4rem)] px-gutter py-section">
+      <h2 class="max-w-205 text-h2 font-semibold text-balance">Siphon keeps the NKryp promises.</h2>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] gap-x-8 gap-y-10">
+        <div class="flex flex-col gap-3 border-t border-night-line pt-5">
+          <h3 class="text-promise font-semibold">Taste and speed are features</h3>
+          <p class="text-base text-pretty text-night-muted">Not extras. Siphon looks and feels right from the first screen.</p>
+        </div>
+        <div class="flex flex-col gap-3 border-t border-night-line pt-5">
+          <h3 class="text-promise font-semibold">Official tools, checked</h3>
+          <p class="text-base text-pretty text-night-muted">Siphon installs ffmpeg and <span class="whitespace-nowrap">yt-dlp</span> from their official builds and checks the SHA-256 of each one.</p>
+        </div>
+        <div class="flex flex-col gap-3 border-t border-night-line pt-5">
+          <h3 class="text-promise font-semibold">No trackers</h3>
+          <p class="text-base text-pretty text-night-muted">No analytics, no cookies, no cookie banners. Not on this site, not in the app.</p>
+        </div>
+        <div class="flex flex-col gap-3 border-t border-night-line pt-5">
+          <h3 class="text-promise font-semibold">No account</h3>
+          <p class="text-base text-pretty text-night-muted">Siphon has no sign-in. Paste a link and download.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="mx-auto box-content flex max-w-300 flex-wrap items-end justify-between gap-x-16 gap-y-8 px-gutter py-section">
+    <div class="flex min-w-0 flex-[1_1_26.25rem] flex-col gap-4">
+      <h2 class="text-download font-semibold">Download Siphon</h2>
+      <p class="font-mono text-sm/[1.7] text-muted">0.1.0 · [2026-MM-DD] · [LICENSE]<br>Needs ffmpeg. Siphon can install it for you.</p>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      <a href="[WINDOWS-INSTALLER-URL]" class="inline-flex min-h-13 items-center rounded-full bg-accent px-6.5 font-medium text-white hover:bg-accent-hover">Download for Windows</a>
+      <a href="[MACOS-INSTALLER-URL]" class="inline-flex min-h-13 items-center rounded-full border-[1.5px] border-ink px-6.5 font-medium hover:bg-ink/5">Download for macOS</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-line">
+  <div class="mx-auto box-content flex max-w-300 flex-col gap-6 px-gutter pt-8 pb-10">
+    <div class="flex flex-wrap items-center justify-between gap-x-12 gap-y-4">
+      <a href="https://nkryp.dev/" class="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
+        <span class="text-muted">Siphon by</span>
+        <svg width="36" height="14" viewBox="3 1.5 74 28.5" fill="none" role="img" aria-label="NKryp"><path d="M6 27V5L17 27V5M17 16L27 5M17 16L27 27M33.5 27V5M39 17L44 27M47 5L52.5 16L58 5M52.5 27V16M64 27V5" stroke="currentColor" stroke-width="4.4" stroke-linecap="square" stroke-linejoin="miter"/><path d="M33.5 5H39.5L43.5 9.4V11.6L39.5 16H33.5M64 5H70L74 9.4V11.6L70 16H64" stroke="currentColor" stroke-width="4.4" stroke-linecap="butt" stroke-linejoin="miter"/></svg>
+      </a>
+      <nav aria-label="Footer" class="flex flex-wrap gap-x-7 gap-y-1 text-small">
+        <a href="#features" class="inline-flex min-h-11 items-center underline-offset-3 hover:underline">Features</a>
+        <a href="#download" class="inline-flex min-h-11 items-center underline-offset-3 hover:underline">Download</a>
+      </nav>
+    </div>
+    <p class="font-mono text-meta text-muted">© 2026 NKryp · No cookies. No trackers. Nothing to accept.</p>
+  </div>
+</footer>
+
+</body>
+</html>

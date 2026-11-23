@@ -10,6 +10,8 @@ export type DownloadStatus =
   /** ffmpeg changes the video to a compatible format (H.264 + AAC in MP4). */
   | "converting"
   | "done"
+  /** The download finished, but its file is not in the folder anymore (moved or deleted). */
+  | "missing"
   | "failed"
   | "needsFfmpeg";
 
@@ -43,6 +45,17 @@ export interface DownloadError {
   hint: string | null;
 }
 
+/** The MP4 copy of a finished download. The row is "done" with the original file meanwhile. */
+export type CopyState = "queued" | "running" | "failed" | "interrupted" | "skipped";
+
+export interface CompatibleCopy {
+  state: CopyState;
+  /** 0..1 while it runs. */
+  progress: number | null;
+  etaSeconds: number | null;
+  error: DownloadError | null;
+}
+
 export interface Download {
   id: string;
   sourceUrl: string;
@@ -67,6 +80,8 @@ export interface Download {
   /** Unix time in milliseconds. */
   createdAt: number;
   finishedAt: number | null;
+  /** Set on a "done" row whose MP4 copy runs, waits, failed or was skipped. */
+  compatibleCopy: CompatibleCopy | null;
 }
 
 export type ResolveStepId = "direct" | "hls" | "ytdlp" | "page";
@@ -149,6 +164,9 @@ export interface AddLinksResult {
   failed: { url: string; message: string }[];
 }
 
+/** "system" follows the theme of the operating system. */
+export type Theme = "system" | "light" | "dark";
+
 export interface Settings {
   downloadFolder: string;
   /** 1..10 */
@@ -165,6 +183,7 @@ export interface Settings {
   englishTitles: boolean;
   /** Default of the "Save in a compatible format" checkbox in Add link. */
   compatibleFormat: boolean;
+  theme: Theme;
 }
 
 export interface ToolStatus {

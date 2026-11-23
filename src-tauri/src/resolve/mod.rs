@@ -399,6 +399,7 @@ pub fn compatible_convert(
             audio,
             source_bitrate,
             height,
+            original_ext: Some(container.to_ascii_lowercase()),
         },
         names.join(" and "),
     ))
@@ -604,8 +605,11 @@ mod tests {
                 audio: false,
                 source_bitrate: Some(900_000),
                 height: Some(1078),
+                original_ext: Some("mp4".into()),
             }
         );
+        // An MP4 original would take the copy's name, so it is saved as MKV.
+        assert_eq!(c.original_ext(), "mkv");
         let (c, _) = compatible_convert("webm", Some("avc1"), Some("opus"), None, None).unwrap();
         assert!(!c.video && c.audio);
         let (c, _) = compatible_convert("mkv", Some("h264"), Some("aac"), None, None).unwrap();

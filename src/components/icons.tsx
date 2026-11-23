@@ -129,28 +129,28 @@ export const OptionsIcon = makeIcon(
 );
 export const SpinnerIcon = makeIcon(<path d="M12 4a8 8 0 1 0 8 8" />);
 
+/** The segment grid of the logo. An "X" cell is filled, and the filled cells form the letter S. */
+const LOGO_ROWS = [".XXXX", "X....", ".XXX.", "....X", "XXXX."];
+const LOGO_CELL = 10.4;
+const LOGO_STEP = 13.4;
+
 export function Logo() {
   return (
-    // The same mark as siphon/app-icon.svg, the source of the app icon files.
-    <svg width="20" height="20" viewBox="64 64 896 896" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="siphon-logo-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--color-brand-start)" />
-          <stop offset="1" stopColor="var(--color-brand-end)" />
-        </linearGradient>
-      </defs>
-      <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#siphon-logo-bg)" />
-      <g
-        fill="none"
-        stroke="var(--color-on-accent)"
-        strokeWidth="92"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M330 560V430a140 140 0 0 1 280 0v260" />
-        <path d="M500 590l110 110 110-110" />
-        <path d="M330 790h364" />
-      </g>
+    // The same grid as siphon/app-icon.svg, the source of the app icon files, but without the tile.
+    <svg width="20" height="20" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      {LOGO_ROWS.flatMap((row, y) =>
+        [...row].map((cell, x) => (
+          <rect
+            key={`${x}-${y}`}
+            x={x * LOGO_STEP}
+            y={y * LOGO_STEP}
+            width={LOGO_CELL}
+            height={LOGO_CELL}
+            rx="2.4"
+            fill={cell === "X" ? "var(--status-downloading-bar)" : "var(--color-track)"}
+          />
+        )),
+      )}
     </svg>
   );
 }

@@ -62,6 +62,21 @@ pub struct Convert {
     /// Bits per second of the source video, when the site gives it.
     pub source_bitrate: Option<u64>,
     pub height: Option<u32>,
+    /// Extension of the original file that Siphon saves before the MP4 copy, without the
+    /// dot. Used only when `video` is true. Older entries have none and use `mkv`.
+    #[serde(default)]
+    pub original_ext: Option<String>,
+}
+
+impl Convert {
+    /// The original file's extension. MP4 would take the name of the copy, so an original
+    /// in MP4, M4V or MOV is saved as MKV, which takes every codec.
+    pub fn original_ext(&self) -> &str {
+        match self.original_ext.as_deref() {
+            Some(ext) if !matches!(ext.to_ascii_lowercase().as_str(), "mp4" | "m4v" | "mov") => ext,
+            _ => "mkv",
+        }
+    }
 }
 
 impl JobSpec {
@@ -214,7 +229,10 @@ impl StoredDownload {
         self.view.done_bytes = done;
         self.view.total_bytes = total.filter(|&t| t > 0);
         self.view.total_is_estimate = estimate;
-        if self.view.status == DownloadStatus::Done {
+        if matches!(
+            self.view.status,
+            DownloadStatus::Done | DownloadStatus::Missing
+        ) {
             self.view.total_bytes = Some(done.max(self.view.total_bytes.unwrap_or(0)));
             self.view.total_is_estimate = false;
         }

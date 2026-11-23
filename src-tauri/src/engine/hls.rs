@@ -12,7 +12,7 @@ use reqwest::header::{HeaderMap, RANGE};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use super::PartSink;
+use super::{ConnLimit, PartSink};
 use crate::job::PartState;
 use crate::net::{self, DlError};
 
@@ -300,6 +300,7 @@ pub async fn download(
 
     let keys: Arc<Mutex<HashMap<String, [u8; 16]>>> = Arc::new(Mutex::new(HashMap::new()));
     let local = cancel.child_token();
+    let limit = ConnLimit::new(connections.clamp(1, 16) as usize);
     let tasks: Vec<_> = (0..count)
         .filter(|&i| states[i] != b'2')
         .map(|i| {
@@ -309,6 +310,7 @@ pub async fn download(
                 headers,
                 &keys,
                 &local,
+                &limit,
                 work_dir,
                 &*sink,
                 i,
@@ -355,6 +357,7 @@ async fn run_segment(
     headers: &HeaderMap,
     keys: &Mutex<HashMap<String, [u8; 16]>>,
     local: &CancellationToken,
+    limit: &ConnLimit,
     work_dir: &Path,
     sink: &dyn PartSink,
     i: usize,
@@ -366,6 +369,7 @@ async fn run_segment(
         headers,
         keys,
         local,
+        limit,
         &segment_path(work_dir, i),
     )
     .await;
@@ -409,20 +413,38 @@ async fn download_segment(
     headers: &HeaderMap,
     keys: &Mutex<HashMap<String, [u8; 16]>>,
     cancel: &CancellationToken,
+    limit: &ConnLimit,
     path: &Path,
 ) -> Result<u64, DlError> {
+    let mut permit = limit.acquire(cancel).await?;
     let mut attempt = 0;
     loop {
+        let mark = limit.mark();
         let res = fetch_segment(client, &seg.media, seg.key.as_ref(), headers, keys, cancel).await;
         match res {
             Ok(data) => {
+                limit.record_progress();
                 write_atomic(path, &data).await?;
                 return Ok(data.len() as u64);
             }
-            Err(e) if e.retryable && attempt + 1 < net::MAX_ATTEMPTS && !cancel.is_cancelled() => {
+            Err(e) if e.retryable && !cancel.is_cancelled() => {
                 attempt += 1;
                 if !net::backoff(attempt, cancel).await {
                     return Err(DlError::cancelled());
+                }
+                // Other segments arrived while this one failed: the server limits connections.
+                if limit.progressed_since(mark) {
+                    match limit.shrink(permit) {
+                        None => {
+                            attempt -= 1;
+                            permit = limit.acquire(cancel).await?;
+                            continue;
+                        }
+                        Some(p) => permit = p,
+                    }
+                }
+                if attempt >= net::MAX_ATTEMPTS {
+                    return Err(e);
                 }
             }
             Err(e) => return Err(e),

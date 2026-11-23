@@ -28,6 +28,10 @@ export const api = {
   startNow: (id: string) => invoke<void>("start_now", { id }),
   retry: (id: string) => invoke<void>("retry_download", { id }),
   cancel: (id: string) => invoke<void>("cancel_download", { id }),
+  /** Keeps the original file and stops or drops its MP4 copy. */
+  skipCompatibleCopy: (id: string) => invoke<void>("skip_compatible_copy", { id }),
+  /** Starts the MP4 copy of a finished download again. */
+  makeCompatibleCopy: (id: string) => invoke<void>("make_compatible_copy", { id }),
   remove: (id: string, deleteFile: boolean) => invoke<void>("remove_download", { id, deleteFile }),
   updateOptions: (id: string, referer: string | null, userAgent: string | null) =>
     invoke<void>("update_options", { id, referer, userAgent }),

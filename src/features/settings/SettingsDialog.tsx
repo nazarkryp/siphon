@@ -1,18 +1,26 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type Settings } from "../../api";
+import { api, type Settings, type Theme } from "../../api";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { NumberStepper } from "../../components/NumberStepper";
+import { SegmentedControl, type Segment } from "../../components/SegmentedControl";
 import { Switch } from "../../components/Switch";
 import { TextField } from "../../components/TextField";
 import { AlertCircleIcon } from "../../components/icons";
 import { errorMessage } from "../../lib/errors";
 import { defaultPlayer } from "../../lib/platform";
+import { applyTheme } from "../../lib/theme";
 import type { SettingsFocus } from "../../state/dialogs";
 import { useAppData, useStore } from "../../state/store";
 import { useToolUpdates } from "../tools/useToolUpdates";
 import { ToolSetting } from "./ToolSetting";
 import "./settings.css";
+
+const THEMES: Segment<Theme>[] = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
 
 interface SettingsDialogProps {
   focus?: SettingsFocus;
@@ -35,6 +43,8 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
     englishTitlesHint: useId(),
     compatible: useId(),
     compatibleHint: useId(),
+    theme: useId(),
+    themeHint: useId(),
   };
   const folderRef = useRef<HTMLInputElement>(null);
   const ffmpegRef = useRef<HTMLInputElement>(null);
@@ -50,6 +60,14 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
   function update(patch: Partial<Settings>) {
     setDraft((current) => ({ ...current, ...patch }));
   }
+
+  // Show a theme choice at once. Save keeps it. Cancel goes back to the saved theme.
+  const savedTheme = useRef(settings.theme);
+  savedTheme.current = settings.theme;
+  useEffect(() => {
+    applyTheme(draft.theme);
+  }, [draft.theme]);
+  useEffect(() => () => applyTheme(savedTheme.current), []);
 
   // Check once per app run. The Tools button ("Check for updates" or "Detect again") checks again.
   useEffect(() => {
@@ -117,6 +135,7 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
       title="Settings"
       size="md"
       onClose={onClose}
+      lightDismiss
       initialFocusRef={focus ? focusRefs[focus] : undefined}
       footer={
         <>
@@ -240,6 +259,7 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
           <ToolSetting
             tool="ffmpeg"
             status={tools?.ffmpeg ?? null}
+            detecting={detecting}
             update={updates?.ffmpeg ?? null}
             required
             value={draft.ffmpegPath ?? ""}
@@ -250,6 +270,7 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
           <ToolSetting
             tool="ytDlp"
             status={tools?.ytDlp ?? null}
+            detecting={detecting}
             update={updates?.ytDlp ?? null}
             required={false}
             value={draft.ytDlpPath ?? ""}
@@ -308,6 +329,27 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
               labelledBy={ids.prefetch}
               describedBy={ids.prefetchHint}
               disabled={!draft.clipboardWatch}
+            />
+          </div>
+        </section>
+
+        <section className="settings__section">
+          <h3 className="settings__heading">Appearance</h3>
+          <div className="settings__item settings__item--last">
+            <div className="settings__text">
+              <div className="settings__label" id={ids.theme}>
+                Theme
+              </div>
+              <div className="field-hint" id={ids.themeHint}>
+                System follows the theme of your computer.
+              </div>
+            </div>
+            <SegmentedControl
+              items={THEMES}
+              selected={draft.theme}
+              onSelect={(theme) => update({ theme })}
+              labelledBy={ids.theme}
+              describedBy={ids.themeHint}
             />
           </div>
         </section>

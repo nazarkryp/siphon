@@ -20,6 +20,8 @@ pub enum DownloadStatus {
     /// ffmpeg changes the video to a compatible format (H.264 + AAC in MP4).
     Converting,
     Done,
+    /// The download finished, but its file is not in the folder anymore (moved or deleted).
+    Missing,
     Failed,
     NeedsFfmpeg,
 }
@@ -64,6 +66,31 @@ pub struct DownloadError {
     pub hint: Option<String>,
 }
 
+/// Where the MP4 copy of a finished download is. The row is `Done` with the original file
+/// while Siphon saves the copy (see `Core::execute`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CopyState {
+    /// Waits for a free download slot.
+    Queued,
+    Running,
+    Failed,
+    /// Siphon closed while the copy ran.
+    Interrupted,
+    /// The user kept the original file.
+    Skipped,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompatibleCopy {
+    pub state: CopyState,
+    /// 0..1 while it runs.
+    pub progress: Option<f64>,
+    pub eta_seconds: Option<u64>,
+    pub error: Option<DownloadError>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
@@ -87,6 +114,9 @@ pub struct Download {
     pub user_agent: Option<String>,
     pub created_at: u64,
     pub finished_at: Option<u64>,
+    /// Set on a `Done` row whose MP4 copy runs, waits, failed or was skipped.
+    #[serde(default)]
+    pub compatible_copy: Option<CompatibleCopy>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +232,16 @@ pub struct AddLinksResult {
     pub failed: Vec<FailedLink>,
 }
 
+/// The color theme of the window. `System` follows the theme of the operating system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -220,6 +260,8 @@ pub struct Settings {
     /// Default of the "Save in a compatible format" checkbox in Add link.
     #[serde(default = "default_true")]
     pub compatible_format: bool,
+    #[serde(default)]
+    pub theme: Theme,
 }
 
 fn default_true() -> bool {

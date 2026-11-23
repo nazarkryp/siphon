@@ -5,7 +5,7 @@ const FILTER_STATUSES: Record<Exclude<Filter, "all">, DownloadStatus[]> = {
   active: ["downloading", "merging", "converting"],
   queued: ["queued", "needsFfmpeg"],
   paused: ["paused"],
-  done: ["done"],
+  done: ["done", "missing"],
   failed: ["failed"],
 };
 

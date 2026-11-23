@@ -20,6 +20,25 @@
   background: var(--color-backdrop);
 }
 
+/* Exit: the host keeps the dialog mounted until this animation ends. */
+.dialog--closing {
+  pointer-events: none;
+}
+
+.dialog--closing:not(.dialog--sheet) {
+  animation: dialog-fade-out var(--duration-fast) var(--ease-out) both;
+}
+
+.dialog--closing::backdrop {
+  animation: dialog-fade-out var(--duration-fast) var(--ease-out) both;
+}
+
+@keyframes dialog-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 .dialog--sm {
   max-width: 480px;
 }
@@ -98,19 +117,18 @@
   background: var(--color-surface);
 }
 
-/* The dialog is in the top layer, above the window bar. The clip hides the part that is still
-   above the bar's bottom edge, so the sheet seems to slide out from under the bar. The clip uses
-   the same timing as the move, so its edge stays on the bar. At the end, the clip leaves room
-   for the shadow. */
+/* A short drop: the sheet starts 24 px higher and transparent, so the whole sheet is visible
+   from the start and moves only a little. */
 @keyframes sheet-in {
   from {
-    transform: translateY(-100%);
-    clip-path: inset(100% 0 0 0);
+    transform: translateY(-24px);
+    opacity: 0;
   }
-  to {
-    transform: none;
-    clip-path: inset(0 -80px -80px -80px);
-  }
+}
+
+/* The sheet itself leaves by playing sheet-in backwards (Dialog.tsx). */
+.dialog--sheet.dialog--closing::backdrop {
+  animation-duration: var(--duration-sheet);
 }
 
 @media (prefers-reduced-motion: reduce) {

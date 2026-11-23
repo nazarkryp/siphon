@@ -54,7 +54,7 @@ export function SelectionBar({ selected }: { selected: Download[] }) {
         "Cancel",
         "cancel",
         <StopIcon />,
-        selected.filter((d) => d.status !== "done"),
+        selected.filter((d) => d.status !== "done" && d.status !== "missing"),
         api.cancel,
       )}
       <Button

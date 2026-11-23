@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
-import type { Download } from "../../api";
+import { api, type CompatibleCopy, type Download } from "../../api";
+import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
 import { KindBadge } from "../../components/KindBadge";
 import { ProgressBar } from "../../components/ProgressBar";
@@ -15,6 +16,10 @@ import {
   formatSpeed,
 } from "../../lib/format";
 import { ProgressDetail } from "../progress/ProgressDetail";
+import { useDialogs } from "../../state/dialogs";
+import { useRunAction } from "../../state/store";
+import { copyOf, originalFormat, useSkipCopy } from "./compatibleCopy";
+import { useDownloadAgain } from "./downloadAgain";
 import { RowActions } from "./RowActions";
 import { SelectBox } from "./SelectBox";
 
@@ -66,6 +71,48 @@ function narrowExtras(download: Download): string {
   return ` · ${formatSpeed(download.speed)}${eta}`;
 }
 
+function CopyProgress({ download, copy }: { download: Download; copy: CompatibleCopy }) {
+  const skipCopy = useSkipCopy();
+  const format = originalFormat(download.fileName);
+  const running = copy.state === "running";
+  const eta = running && copy.etaSeconds != null ? ` · ≈ ${formatEta(copy.etaSeconds)} left` : "";
+  return (
+    <>
+      <ProgressBar
+        value={running ? copy.progress : null}
+        tone="merging"
+        label={`Saving ${download.fileName} as MP4`}
+        striped
+      />
+      <div className="queue-row__sub queue-row__sub--wrap num">
+        <span>
+          {running ? `Saving as MP4 · ${formatPercent(copy.progress ?? 0)}` : "Waits to save as MP4"}
+          <span className="queue-row__narrow">{eta}</span>
+        </span>
+        <Button
+          variant="link"
+          title={`Skips saving as MP4. The original ${format} file is kept.`}
+          onClick={() => void skipCopy(download)}
+        >
+          Skip MP4, keep {format}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function SkippedCopy({ download }: { download: Download }) {
+  const runAction = useRunAction();
+  return (
+    <div className="queue-row__sub queue-row__sub--wrap">
+      <span>Original format ({originalFormat(download.fileName)}).</span>
+      <Button variant="link" onClick={() => void runAction(() => api.makeCompatibleCopy(download.id))}>
+        Save in a compatible format
+      </Button>
+    </div>
+  );
+}
+
 function ProgressCell({ download, position, now }: Pick<QueueRowProps, "download" | "position" | "now">) {
   const label = `Progress of ${download.fileName}`;
   switch (download.status) {
@@ -88,7 +135,19 @@ function ProgressCell({ download, position, now }: Pick<QueueRowProps, "download
           <div className="queue-row__sub num">{mergeText(download)}</div>
         </>
       );
-    case "done":
+    case "done": {
+      const copy = copyOf(download);
+      if (copy && (copy.state === "running" || copy.state === "queued")) {
+        return <CopyProgress download={download} copy={copy} />;
+      }
+      if (copy?.state === "skipped") {
+        return (
+          <>
+            <ProgressBar value={1} tone="done" label={label} />
+            <SkippedCopy download={download} />
+          </>
+        );
+      }
       return (
         <>
           <ProgressBar value={1} tone="done" label={label} />
@@ -97,6 +156,7 @@ function ProgressCell({ download, position, now }: Pick<QueueRowProps, "download
           </div>
         </>
       );
+    }
     case "queued":
       return (
         <>
@@ -114,7 +174,72 @@ function ProgressCell({ download, position, now }: Pick<QueueRowProps, "download
   }
 }
 
+/** The last part of the download folder, for example "Downloads". */
+function folderName(folder: string): string {
+  const parts = folder.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? folder;
+}
+
+function MissingMessage({ download }: { download: Download }) {
+  const dialogs = useDialogs();
+  const downloadAgain = useDownloadAgain();
+  return (
+    <div className="queue-row__wide">
+      <div className="queue-row__error">
+        The file is not in <span className="selectable" title={download.folder}>{folderName(download.folder)}</span>{" "}
+        anymore.
+      </div>
+      <div className="queue-row__hint">It was moved or deleted after the download finished.</div>
+      <div className="queue-row__links">
+        <Button variant="link" onClick={() => downloadAgain(download)}>
+          Download again
+        </Button>
+        <Button
+          variant="link"
+          className="queue-row__link-quiet"
+          onClick={() => dialogs.open({ type: "remove", ids: [download.id] })}
+        >
+          Remove from list
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A failed or interrupted MP4 copy. The row stays Done: the original file is in the folder. */
+function CopyMessage({ download, copy }: { download: Download; copy: CompatibleCopy }) {
+  const runAction = useRunAction();
+  const skipCopy = useSkipCopy();
+  const format = originalFormat(download.fileName);
+  const failed = copy.state === "failed";
+  const hint = failed
+    ? [copy.error?.message, copy.error?.hint].filter(Boolean).join(" ")
+    : "Try again starts the copy from the beginning.";
+  return (
+    <div className="queue-row__wide">
+      <div className="selectable">
+        <div className="queue-row__error">
+          {failed ? "The MP4 copy failed." : "The MP4 copy stopped when Siphon closed."} The original {format} file is
+          kept.
+        </div>
+        {hint && <div className="queue-row__hint">{hint}</div>}
+      </div>
+      <div className="queue-row__links">
+        <Button variant="link" onClick={() => void runAction(() => api.makeCompatibleCopy(download.id))}>
+          Try again
+        </Button>
+        <Button variant="link" className="queue-row__link-quiet" onClick={() => void skipCopy(download)}>
+          Keep the original only
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function WideMessage({ download }: { download: Download }) {
+  if (download.status === "missing") return <MissingMessage download={download} />;
+  const copy = copyOf(download);
+  if (copy) return <CopyMessage download={download} copy={copy} />;
   if (download.status === "failed") {
     return (
       <div className="queue-row__wide selectable">
@@ -143,6 +268,10 @@ function speedCell(download: Download): ReactNode {
 }
 
 function etaCell(download: Download): ReactNode {
+  const copy = copyOf(download);
+  if (copy) {
+    return copy.state === "running" && copy.etaSeconds != null ? `≈ ${formatEta(copy.etaSeconds)}` : <Dash />;
+  }
   const running =
     download.status === "downloading" ||
     download.status === "merging" ||
@@ -164,7 +293,13 @@ export const QueueRow = memo(function QueueRow({
   const hasDetail = download.detail.type !== "none";
   const showDetail = hasDetail && expanded;
   const detailId = `detail-${download.id}`;
-  const wide = download.status === "failed" || download.status === "needsFfmpeg";
+  const copyState = copyOf(download)?.state;
+  const wide =
+    download.status === "failed" ||
+    download.status === "needsFfmpeg" ||
+    download.status === "missing" ||
+    copyState === "failed" ||
+    copyState === "interrupted";
   const sub = [
     download.host,
     download.qualityLabel,

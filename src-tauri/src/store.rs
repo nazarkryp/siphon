@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::job::StoredDownload;
-use crate::model::{DownloadStatus, Settings};
+use crate::model::{CopyState, DownloadStatus, Settings, Theme};
 
 const SETTINGS: &str = "settings.json";
 const DOWNLOADS: &str = "downloads.json";
@@ -22,6 +22,7 @@ pub fn default_settings(download_folder: PathBuf) -> Settings {
         smart_prefetch: true,
         english_titles: false,
         compatible_format: true,
+        theme: Theme::System,
     }
 }
 
@@ -44,6 +45,13 @@ pub fn load_downloads(dir: &Path) -> Vec<StoredDownload> {
         d.view.speed = 0;
         d.view.eta_seconds = None;
         d.view.merge_progress = None;
+        if let Some(copy) = &mut d.view.compatible_copy {
+            if matches!(copy.state, CopyState::Running | CopyState::Queued) {
+                copy.state = CopyState::Interrupted;
+            }
+            copy.progress = None;
+            copy.eta_seconds = None;
+        }
     }
     list
 }

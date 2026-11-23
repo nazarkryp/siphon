@@ -1,6 +1,6 @@
 //! The download queue: scheduling, running jobs, progress events and persistence.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -9,14 +9,15 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use reqwest::Client;
 use tauri::{AppHandle, Emitter};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{self, PartSink};
 use crate::job::{MediaSource, PartState, SourceKind, StoredDownload, SubtitleSource};
 use crate::model::{
-    AddLinksResult, AddRequest, AppState, Download, DownloadError, DownloadStatus, FailedLink,
-    ProgressDetail, ResolveResult, ResolveStepState, Settings, ToolUpdate, ToolUpdates,
-    ToolsStatus,
+    AddLinksResult, AddRequest, AppState, CompatibleCopy, CopyState, Download, DownloadError,
+    DownloadStatus, FailedLink, ProgressDetail, ResolveResult, ResolveStepState, Settings, Theme,
+    ToolUpdate, ToolUpdates, ToolsStatus,
 };
 use crate::net::{self, DlError};
 use crate::resolve::{self, Choice};
@@ -29,7 +30,11 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 enum StopReason {
     Pause,
     Cancel,
-    Remove { delete_file: bool },
+    Remove {
+        delete_file: bool,
+    },
+    /// The user keeps the original file and skips the MP4 copy.
+    SkipCopy,
 }
 
 struct Run {
@@ -37,26 +42,46 @@ struct Run {
     stop: Option<StopReason>,
 }
 
+/// The speed is the average over this time. Data often comes in bursts (a finished HLS segment,
+/// a chunk that starts), and a long window keeps the speed and time left steady.
+const SPEED_WINDOW: Duration = Duration::from_secs(5);
+/// The time between two speed updates. It is a little less than 1 s, so that a late tick of the
+/// 500 ms ticker does not skip an update. The UI value thus changes once per second.
+const SPEED_UPDATE: Duration = Duration::from_millis(900);
+
 struct SpeedMeter {
-    last_bytes: u64,
-    last_at: Instant,
-    ema: f64,
+    /// (time, downloaded bytes). The first sample is at or before the start of the window.
+    samples: VecDeque<(Instant, u64)>,
+    updated_at: Option<Instant>,
 }
 
 impl SpeedMeter {
-    fn sample(&mut self, done: u64, now: Instant) -> u64 {
-        let dt = now.duration_since(self.last_at).as_secs_f64();
-        if dt >= 0.2 {
-            let inst = done.saturating_sub(self.last_bytes) as f64 / dt;
-            self.ema = if self.ema == 0.0 {
-                inst
-            } else {
-                0.4 * inst + 0.6 * self.ema
-            };
-            self.last_bytes = done;
-            self.last_at = now;
+    fn new(done: u64, now: Instant) -> Self {
+        Self {
+            samples: VecDeque::from([(now, done)]),
+            updated_at: None,
         }
-        self.ema as u64
+    }
+
+    /// Adds a sample. Returns the new speed when it is time for an update, else `None`.
+    fn sample(&mut self, done: u64, now: Instant) -> Option<u64> {
+        self.samples.push_back((now, done));
+        while self.samples.len() > 2 && now.duration_since(self.samples[1].0) >= SPEED_WINDOW {
+            self.samples.pop_front();
+        }
+        if self
+            .updated_at
+            .is_some_and(|t| now.duration_since(t) < SPEED_UPDATE)
+        {
+            return None;
+        }
+        let (start, start_bytes) = self.samples[0];
+        let dt = now.duration_since(start);
+        if dt < SPEED_UPDATE {
+            return None;
+        }
+        self.updated_at = Some(now);
+        Some((done.saturating_sub(start_bytes) as f64 / dt.as_secs_f64()) as u64)
     }
 }
 
@@ -78,8 +103,6 @@ impl Entry {
 struct State {
     settings: Settings,
     tools: ToolsStatus,
-    /// False until the first detection ends. Until then `tools` shows nothing as found.
-    tools_detected: bool,
     entries: Vec<Entry>,
     save_pending: bool,
     last_save: Instant,
@@ -99,6 +122,8 @@ struct JobContext {
     user_agent: Option<String>,
     connections: u32,
     ffmpeg: Option<PathBuf>,
+    /// The row is Done with its original file, and only the MP4 copy runs.
+    copy_only: bool,
 }
 
 /// A resolve that started when the user copied a video-site link.
@@ -117,12 +142,24 @@ pub struct Core {
     resolves: Mutex<HashMap<String, CachedResolve>>,
     prefetch: Mutex<Option<Prefetch>>,
     installing: Mutex<HashSet<ToolId>>,
+    /// False until the first detection ends. Until then `tools` shows nothing as found.
+    tools_detected: watch::Sender<bool>,
 }
 
 type CmdResult<T> = Result<T, String>;
 
 pub fn final_path(view: &Download) -> PathBuf {
     Path::new(&view.folder).join(&view.file_name)
+}
+
+/// The new status of a finished download after a disk check: `Missing` when its file is gone,
+/// `Done` when the file is back. `None` keeps the status.
+pub fn file_status(status: DownloadStatus, exists: bool) -> Option<DownloadStatus> {
+    match (status, exists) {
+        (DownloadStatus::Done, false) => Some(DownloadStatus::Missing),
+        (DownloadStatus::Missing, true) => Some(DownloadStatus::Done),
+        _ => None,
+    }
 }
 
 fn part_path(final_path: &Path) -> PathBuf {
@@ -180,6 +217,57 @@ fn ffmpeg_args(
     args
 }
 
+/// Saves an original file in MP4 with `recode`. It keeps the first video track, the audio
+/// track and the subtitle track, when the file has them.
+fn copy_args(original: &Path, subtitles: bool, recode: &tools::Recode, out: &Path) -> Vec<String> {
+    let mut args = vec!["-i".to_string(), original.display().to_string()];
+    for map in ["0:v:0", "0:a?"] {
+        args.extend(["-map".into(), map.into()]);
+    }
+    if subtitles {
+        args.extend(["-map".into(), "0:s?".into()]);
+    }
+    args.extend(tools::output_args(out, subtitles, Some(recode)));
+    args
+}
+
+/// Time left for the MP4 copy from the time it took so far. None until 1 % is done.
+fn copy_eta(elapsed: Duration, progress: f64) -> Option<u64> {
+    (0.01..1.0)
+        .contains(&progress)
+        .then(|| (elapsed.as_secs_f64() * (1.0 - progress) / progress).round() as u64)
+}
+
+fn running_copy() -> CompatibleCopy {
+    CompatibleCopy {
+        state: CopyState::Running,
+        progress: Some(0.0),
+        eta_seconds: None,
+        error: None,
+    }
+}
+
+/// A queued download, or a Done row whose MP4 copy is queued.
+fn waits_for_slot(v: &Download) -> bool {
+    match v.status {
+        DownloadStatus::Queued => true,
+        DownloadStatus::Done => v
+            .compatible_copy
+            .as_ref()
+            .is_some_and(|c| c.state == CopyState::Queued),
+        _ => false,
+    }
+}
+
+fn ffmpeg_of(ctx: &JobContext) -> Result<PathBuf, DlError> {
+    ctx.ffmpeg.clone().ok_or_else(|| {
+        DlError::fatal(
+            "ffmpeg is missing.",
+            Some("Set the ffmpeg path in Settings, then retry."),
+        )
+    })
+}
+
 /// The H.264 bitrate for a converted video. H.264 needs about twice the bitrate of VP9 or AV1
 /// for the same picture. The minimum keeps a low source bitrate from making a blurry file.
 fn h264_bitrate(source: Option<u64>, height: Option<u32>) -> u64 {
@@ -195,6 +283,18 @@ fn h264_bitrate(source: Option<u64>, height: Option<u32>) -> u64 {
         Some(b) => (b * 2).clamp(min, MAX),
         None => unknown,
     }
+}
+
+/// The average bitrate of a downloaded file: its size divided by its duration. The bitrate
+/// that the site declares can be the peak (HLS `BANDWIDTH`, yt-dlp `tbr` for HLS formats),
+/// which is several times the average and made converted files about 10 times too big.
+async fn file_bitrate(path: &Path, duration_secs: Option<f64>) -> Option<u64> {
+    let bytes = tokio::fs::metadata(path).await.ok()?.len();
+    bitrate_of(bytes, duration_secs?)
+}
+
+fn bitrate_of(bytes: u64, duration_secs: f64) -> Option<u64> {
+    (duration_secs >= 1.0 && bytes > 0).then(|| (bytes as f64 * 8.0 / duration_secs) as u64)
 }
 
 /// Subtitle files are small text files. A bigger answer is not a subtitle.
@@ -261,6 +361,15 @@ fn cancelled_error() -> DownloadError {
     }
 }
 
+/// `None` lets the window follow the operating system.
+fn native_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
 fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
@@ -292,7 +401,6 @@ impl Core {
             state: Mutex::new(State {
                 settings,
                 tools: ToolsStatus::default(),
-                tools_detected: false,
                 entries,
                 save_pending: false,
                 last_save: Instant::now(),
@@ -300,6 +408,7 @@ impl Core {
             resolves: Mutex::new(HashMap::new()),
             prefetch: Mutex::new(None),
             installing: Mutex::new(HashSet::new()),
+            tools_detected: watch::Sender::new(false),
         })
     }
 
@@ -319,7 +428,7 @@ impl Core {
                 .map(|e| e.stored.view.clone())
                 .collect(),
             settings: s.settings.clone(),
-            tools: s.tools_detected.then(|| s.tools.clone()),
+            tools: self.tools_detected.borrow().then(|| s.tools.clone()),
         }
     }
 
@@ -340,12 +449,19 @@ impl Core {
 
     // ---- settings and tools ----
 
+    /// Gives the saved theme to the native window frame and the native dialogs.
+    /// The UI sets its own colors from the same setting.
+    pub fn apply_theme(&self) {
+        let theme = native_theme(self.lock().settings.theme);
+        self.app.set_theme(theme);
+    }
+
     pub fn set_tools(self: &Arc<Self>, tools: ToolsStatus) {
         {
             let mut s = self.lock();
             s.tools = tools.clone();
-            s.tools_detected = true;
         }
+        self.tools_detected.send_replace(true);
         let _ = self.app.emit("tools-changed", tools);
         self.schedule();
     }
@@ -431,6 +547,7 @@ impl Core {
             s.settings = new.clone();
             (changed, titles_changed)
         };
+        self.apply_theme();
         if titles_changed {
             // The prefetch asked yt-dlp with the old setting.
             self.cancel_prefetch();
@@ -515,6 +632,10 @@ impl Core {
         user_agent: Option<String>,
     ) -> CmdResult<ResolveResult> {
         let url = url.to_string();
+        // At startup the first detection can still run (yt-dlp needs some seconds to start).
+        // Without this wait, a link fetched in that time skips yt-dlp.
+        // The sender lives in `self`, so the wait cannot fail.
+        let _ = self.tools_detected.subscribe().wait_for(|done| *done).await;
         let (yt_dlp, folder, english_titles) = {
             let s = self.lock();
             let yt = s
@@ -631,6 +752,7 @@ impl Core {
                     user_agent: non_empty(req.user_agent),
                     created_at: util::now_ms(),
                     finished_at: None,
+                    compatible_copy: None,
                 },
                 spec: choice.spec,
                 parts: vec![None; sources],
@@ -736,6 +858,9 @@ impl Core {
 
     pub fn pause(self: &Arc<Self>, id: &str) -> CmdResult<()> {
         self.with_entry(id, |e, _| {
+            if e.stored.view.status == DownloadStatus::Done {
+                return Err("This download is complete.".into());
+            }
             if let Some(run) = &mut e.run {
                 run.stop = Some(StopReason::Pause);
                 run.cancel.cancel();
@@ -802,13 +927,16 @@ impl Core {
 
     pub fn cancel(self: &Arc<Self>, id: &str) -> CmdResult<()> {
         let cleanup = self.with_entry(id, |e, _| {
+            if matches!(
+                e.stored.view.status,
+                DownloadStatus::Done | DownloadStatus::Missing
+            ) {
+                return Err("This download is complete. Use Remove instead.".into());
+            }
             if let Some(run) = &mut e.run {
                 run.stop = Some(StopReason::Cancel);
                 run.cancel.cancel();
                 return Ok(None);
-            }
-            if e.stored.view.status == DownloadStatus::Done {
-                return Err("This download is complete. Use Remove instead.".into());
             }
             e.stored.view.status = DownloadStatus::Failed;
             e.stored.view.error = Some(cancelled_error());
@@ -819,6 +947,57 @@ impl Core {
         if let Some(view) = cleanup {
             remove_temp_files(&view);
         }
+        self.after_change();
+        Ok(())
+    }
+
+    /// Keeps the original file: stops a running MP4 copy, or drops a queued or failed one.
+    pub fn skip_compatible_copy(self: &Arc<Self>, id: &str) -> CmdResult<()> {
+        self.with_entry(id, |e, _| {
+            let copy = e
+                .stored
+                .view
+                .compatible_copy
+                .as_mut()
+                .filter(|c| c.state != CopyState::Skipped)
+                .ok_or("This download has no MP4 copy to skip.")?;
+            match &mut e.run {
+                Some(run) => {
+                    run.stop = Some(StopReason::SkipCopy);
+                    run.cancel.cancel();
+                }
+                None => {
+                    copy.state = CopyState::Skipped;
+                    copy.error = None;
+                }
+            }
+            Ok(())
+        })?;
+        self.after_change();
+        Ok(())
+    }
+
+    /// Queues the MP4 copy of a Done row again: after a failure, a quit, or a skip.
+    pub fn make_compatible_copy(self: &Arc<Self>, id: &str) -> CmdResult<()> {
+        self.with_entry(id, |e, _| {
+            let ready = e.run.is_none()
+                && e.stored.view.status == DownloadStatus::Done
+                && e.stored.spec.convert.as_ref().is_some_and(|c| c.video);
+            let copy = e
+                .stored
+                .view
+                .compatible_copy
+                .as_mut()
+                .filter(|c| ready && c.state != CopyState::Running)
+                .ok_or("This download cannot be saved in a compatible format.")?;
+            *copy = CompatibleCopy {
+                state: CopyState::Queued,
+                progress: None,
+                eta_seconds: None,
+                error: None,
+            };
+            Ok(())
+        })?;
         self.after_change();
         Ok(())
     }
@@ -838,6 +1017,17 @@ impl Core {
                 entry.removed = true;
                 None
             } else {
+                // Delete the file before the entry, so a failure leaves the download in the list.
+                // A file that is already gone counts as deleted.
+                let view = &entry.stored.view;
+                if delete_file && view.status == DownloadStatus::Done {
+                    match std::fs::remove_file(final_path(view)) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            return Err(format!("Siphon could not delete the file: {e}."));
+                        }
+                        _ => {}
+                    }
+                }
                 let e = s.entries.remove(pos);
                 s.save_pending = true;
                 Some(e.stored.view)
@@ -845,11 +1035,6 @@ impl Core {
         };
         if let Some(view) = removed_view {
             remove_temp_files(&view);
-            if delete_file && view.status == DownloadStatus::Done {
-                std::fs::remove_file(final_path(&view)).map_err(|e| {
-                    format!("The download is removed, but Siphon could not delete the file: {e}.")
-                })?;
-            }
         }
         let _ = self
             .app
@@ -880,8 +1065,11 @@ impl Core {
             .iter()
             .find(|e| e.id() == id && !e.removed)
             .ok_or("This download is not in the list anymore.")?;
-        let done = e.stored.view.status == DownloadStatus::Done;
-        Ok(if done {
+        let finished = matches!(
+            e.stored.view.status,
+            DownloadStatus::Done | DownloadStatus::Missing
+        );
+        Ok(if finished {
             (final_path(&e.stored.view), true)
         } else {
             (PathBuf::from(&e.stored.view.folder), false)
@@ -892,6 +1080,9 @@ impl Core {
 
     /// Marks an entry as running. Returns None when the job needs ffmpeg and ffmpeg is missing.
     fn begin(e: &mut Entry, tools: &ToolsStatus) -> Option<CancellationToken> {
+        if e.stored.view.status == DownloadStatus::Done {
+            return Self::begin_copy(e, tools);
+        }
         if e.stored.spec.needs_ffmpeg() && !tools.ffmpeg.found {
             e.stored.view.status = DownloadStatus::NeedsFfmpeg;
             e.dirty = true;
@@ -906,6 +1097,27 @@ impl Core {
         e.stored.view.error = None;
         e.meter = None;
         e.dirty = true;
+        Some(token)
+    }
+
+    /// Starts the queued MP4 copy of a Done row. The row keeps its status.
+    fn begin_copy(e: &mut Entry, tools: &ToolsStatus) -> Option<CancellationToken> {
+        let copy = e.stored.view.compatible_copy.as_mut()?;
+        e.dirty = true;
+        if !tools.ffmpeg.found {
+            copy.state = CopyState::Failed;
+            copy.error = Some(DownloadError {
+                message: "ffmpeg is missing.".into(),
+                hint: Some("Set the ffmpeg path in Settings, then try again.".into()),
+            });
+            return None;
+        }
+        *copy = running_copy();
+        let token = CancellationToken::new();
+        e.run = Some(Run {
+            cancel: token.clone(),
+            stop: None,
+        });
         Some(token)
     }
 
@@ -934,7 +1146,7 @@ impl Core {
                 if free == 0 {
                     break;
                 }
-                if e.removed || e.run.is_some() || e.stored.view.status != DownloadStatus::Queued {
+                if e.removed || e.run.is_some() || !waits_for_slot(&e.stored.view) {
                     continue;
                 }
                 if let Some(token) = Self::begin(e, tools) {
@@ -975,6 +1187,7 @@ impl Core {
             referer: e.stored.view.referer.clone(),
             user_agent: e.stored.view.user_agent.clone(),
             connections: s.settings.connections_per_file,
+            copy_only: e.stored.view.status == DownloadStatus::Done,
             ffmpeg: s
                 .tools
                 .ffmpeg
@@ -1003,6 +1216,9 @@ impl Core {
             .await
             .map_err(|e| DlError::io(&e))?;
         let final_path = ctx.folder.join(&ctx.file_name);
+        if ctx.copy_only {
+            return self.make_copy(id, ctx, &final_path, cancel).await;
+        }
         let headers = |src: &MediaSource| {
             net::request_headers(
                 &src.headers,
@@ -1076,25 +1292,40 @@ impl Core {
             None => None,
         };
 
-        let ffmpeg = ctx.ffmpeg.clone().ok_or_else(|| {
-            DlError::fatal(
-                "ffmpeg is missing.",
-                Some("Set the ffmpeg path in Settings, then retry."),
-            )
-        })?;
-        let recode = match &ctx.spec.convert {
-            Some(c) => Some(tools::Recode {
-                video: match c.video {
-                    true => Some(tools::VideoEncode {
-                        encoder: tools::h264_encoder(&ffmpeg, cancel).await?,
-                        bitrate: h264_bitrate(c.source_bitrate, c.height),
-                    }),
-                    false => None,
-                },
-                audio: c.audio,
-            }),
-            None => None,
-        };
+        let ffmpeg = ffmpeg_of(ctx)?;
+        let subtitle = subtitle.as_ref().map(|(p, s)| (p.as_path(), *s));
+
+        // A video re-encode takes long, so Siphon first saves the original file (a copy of the
+        // tracks, seconds) and marks the row Done. The MP4 copy follows (`make_copy`).
+        if let Some(convert) = ctx.spec.convert.as_ref().filter(|c| c.video) {
+            let original = ctx
+                .folder
+                .join(util::with_extension(&ctx.file_name, convert.original_ext()));
+            self.set_merging(id, DownloadStatus::Merging);
+            let args = |tmp: &Path| ffmpeg_args(&video, audio.as_deref(), subtitle, None, tmp);
+            let name = self
+                .ffmpeg_to_file(
+                    id,
+                    &ffmpeg,
+                    args,
+                    &original,
+                    ctx.spec.duration,
+                    cancel,
+                    self.merge_progress(id),
+                )
+                .await?;
+            let _ = tokio::fs::remove_dir_all(&work).await;
+            remove_empty_dir(work.parent());
+            self.original_saved(id, &name);
+            return self
+                .make_copy(id, ctx, &ctx.folder.join(&name), cancel)
+                .await;
+        }
+
+        let recode = ctx.spec.convert.as_ref().map(|c| tools::Recode {
+            video: None,
+            audio: c.audio,
+        });
         self.set_merging(
             id,
             match recode {
@@ -1102,31 +1333,106 @@ impl Core {
                 None => DownloadStatus::Merging,
             },
         );
-        let tmp = temp_output(&final_path);
-        let args = ffmpeg_args(
-            &video,
-            audio.as_deref(),
-            subtitle.as_ref().map(|(p, s)| (p.as_path(), *s)),
-            recode.as_ref(),
-            &tmp,
-        );
-        let progress_core = self.clone();
-        let progress_id = id.to_string();
-        let merged = tools::run_ffmpeg(&ffmpeg, &args, ctx.spec.duration, cancel, move |p| {
-            progress_core.set_merge_progress(&progress_id, p)
-        })
-        .await;
-        let checked = match merged {
-            Ok(()) => tools::check_output(&ffmpeg, &tmp, cancel).await,
+        let args =
+            |tmp: &Path| ffmpeg_args(&video, audio.as_deref(), subtitle, recode.as_ref(), tmp);
+        let name = self
+            .ffmpeg_to_file(
+                id,
+                &ffmpeg,
+                args,
+                &final_path,
+                ctx.spec.duration,
+                cancel,
+                self.merge_progress(id),
+            )
+            .await?;
+        let _ = tokio::fs::remove_dir_all(&work).await;
+        remove_empty_dir(work.parent());
+        Ok(name)
+    }
+
+    /// Runs ffmpeg into a temporary file next to `target`, checks the result and moves it to
+    /// `target` (or to a free name). Returns the file name. `progress` gets 0..1.
+    #[allow(clippy::too_many_arguments)]
+    async fn ffmpeg_to_file(
+        self: &Arc<Self>,
+        id: &str,
+        ffmpeg: &Path,
+        args: impl FnOnce(&Path) -> Vec<String>,
+        target: &Path,
+        duration: Option<f64>,
+        cancel: &CancellationToken,
+        mut progress: impl FnMut(f64) + Send,
+    ) -> Result<String, DlError> {
+        let tmp = temp_output(target);
+        let args = args(&tmp);
+        let run = tools::run_ffmpeg(ffmpeg, &args, duration, cancel, &mut progress).await;
+        let checked = match run {
+            Ok(()) => tools::check_output(ffmpeg, &tmp, cancel).await,
             Err(e) => Err(e),
         };
         if let Err(e) = checked {
             let _ = tokio::fs::remove_file(&tmp).await;
             return Err(e);
         }
-        let name = self.place(&tmp, &final_path, id).await?;
-        let _ = tokio::fs::remove_dir_all(&work).await;
-        remove_empty_dir(work.parent());
+        self.place(&tmp, target, id).await
+    }
+
+    /// Saves `original` as an MP4 with H.264 video (and AAC audio when needed), then deletes
+    /// the original. Returns the MP4 file name. The row stays Done with the original meanwhile.
+    async fn make_copy(
+        self: &Arc<Self>,
+        id: &str,
+        ctx: &JobContext,
+        original: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<String, DlError> {
+        let ffmpeg = ffmpeg_of(ctx)?;
+        let convert = ctx
+            .spec
+            .convert
+            .as_ref()
+            .ok_or_else(|| DlError::fatal("This file needs no compatible format.", None))?;
+        let name = original
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("video");
+        let target = original.with_file_name(util::with_extension(name, "mp4"));
+        let recode = tools::Recode {
+            video: Some(tools::VideoEncode {
+                encoder: tools::h264_encoder(&ffmpeg, cancel).await?,
+                bitrate: h264_bitrate(
+                    file_bitrate(original, ctx.spec.duration)
+                        .await
+                        .or(convert.source_bitrate),
+                    convert.height,
+                ),
+            }),
+            audio: convert.audio,
+        };
+        let subtitles = ctx.spec.subtitle.is_some();
+        let args = |tmp: &Path| copy_args(original, subtitles, &recode, tmp);
+        let started = Instant::now();
+        let core = self.clone();
+        let progress_id = id.to_string();
+        let progress =
+            move |p: f64| core.set_copy_progress(&progress_id, p, copy_eta(started.elapsed(), p));
+        let name = self
+            .ffmpeg_to_file(
+                id,
+                &ffmpeg,
+                args,
+                &target,
+                ctx.spec.duration,
+                cancel,
+                progress,
+            )
+            .await?;
+        if let Err(e) = tokio::fs::remove_file(original).await
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("siphon: could not delete the original file: {e}");
+        }
         Ok(name)
     }
 
@@ -1214,6 +1520,42 @@ impl Core {
         }
     }
 
+    fn merge_progress(self: &Arc<Self>, id: &str) -> impl FnMut(f64) + Send + use<> {
+        let core = self.clone();
+        let id = id.to_string();
+        move |p| core.set_merge_progress(&id, p)
+    }
+
+    /// The original file is in place: the row is Done with it, and the MP4 copy starts.
+    fn original_saved(&self, id: &str, name: &str) {
+        {
+            let mut s = self.lock();
+            if let Some(e) = s.entries.iter_mut().find(|e| e.id() == id) {
+                let v = &mut e.stored.view;
+                v.file_name = name.to_string();
+                v.status = DownloadStatus::Done;
+                v.finished_at = Some(util::now_ms());
+                v.merge_progress = None;
+                v.error = None;
+                v.compatible_copy = Some(running_copy());
+                e.dirty = true;
+            }
+        }
+        self.save_now();
+        self.flush(false);
+    }
+
+    fn set_copy_progress(&self, id: &str, p: f64, eta: Option<u64>) {
+        let mut s = self.lock();
+        if let Some(e) = s.entries.iter_mut().find(|e| e.id() == id)
+            && let Some(copy) = &mut e.stored.view.compatible_copy
+        {
+            copy.progress = Some(p);
+            copy.eta_seconds = eta;
+            e.dirty = true;
+        }
+    }
+
     fn set_merge_progress(&self, id: &str, p: f64) {
         let mut s = self.lock();
         if let Some(e) = s.entries.iter_mut().find(|e| e.id() == id) {
@@ -1236,33 +1578,57 @@ impl Core {
             v.speed = 0;
             v.eta_seconds = None;
             v.merge_progress = None;
-            match stop {
-                Some(StopReason::Pause) => v.status = DownloadStatus::Paused,
-                Some(StopReason::Cancel) => {
-                    v.status = DownloadStatus::Failed;
-                    v.error = Some(cancelled_error());
-                    cleanup = Some((v.clone(), false));
-                    entry.stored.parts.iter_mut().for_each(|p| *p = None);
-                }
-                Some(StopReason::Remove { delete_file }) => {
-                    let e = s.entries.remove(pos);
-                    cleanup = Some((e.stored.view, delete_file));
-                }
-                None => match result {
-                    Ok(name) => {
+            // A Done row ran its MP4 copy. The original file stays whatever happens.
+            if v.status == DownloadStatus::Done && !matches!(stop, Some(StopReason::Remove { .. }))
+            {
+                let next = match (stop, result) {
+                    (None, Ok(name)) => {
                         v.file_name = name;
-                        v.status = DownloadStatus::Done;
                         v.finished_at = Some(util::now_ms());
-                        v.error = None;
+                        None
                     }
-                    Err(e) if e.message == DlError::cancelled().message => {
-                        v.status = DownloadStatus::Paused
+                    (Some(StopReason::SkipCopy), _) => Some((CopyState::Skipped, None)),
+                    (None, Err(e)) if e.message != DlError::cancelled().message => {
+                        Some((CopyState::Failed, Some(e.into_view())))
                     }
-                    Err(e) => {
+                    _ => Some((CopyState::Interrupted, None)),
+                };
+                v.compatible_copy = next.map(|(state, error)| CompatibleCopy {
+                    state,
+                    progress: None,
+                    eta_seconds: None,
+                    error,
+                });
+            } else {
+                match stop {
+                    Some(StopReason::SkipCopy) => {}
+                    Some(StopReason::Pause) => v.status = DownloadStatus::Paused,
+                    Some(StopReason::Cancel) => {
                         v.status = DownloadStatus::Failed;
-                        v.error = Some(e.into_view());
+                        v.error = Some(cancelled_error());
+                        cleanup = Some((v.clone(), false));
+                        entry.stored.parts.iter_mut().for_each(|p| *p = None);
                     }
-                },
+                    Some(StopReason::Remove { delete_file }) => {
+                        let e = s.entries.remove(pos);
+                        cleanup = Some((e.stored.view, delete_file));
+                    }
+                    None => match result {
+                        Ok(name) => {
+                            v.file_name = name;
+                            v.status = DownloadStatus::Done;
+                            v.finished_at = Some(util::now_ms());
+                            v.error = None;
+                        }
+                        Err(e) if e.message == DlError::cancelled().message => {
+                            v.status = DownloadStatus::Paused
+                        }
+                        Err(e) => {
+                            v.status = DownloadStatus::Failed;
+                            v.error = Some(e.into_view());
+                        }
+                    },
+                }
             }
             if let Some(entry) = s.entries.get_mut(pos).filter(|e| e.id() == id) {
                 entry.stored.refresh_view();
@@ -1277,6 +1643,56 @@ impl Core {
             }
         }
         self.after_change();
+    }
+
+    /// Checks that the file of each finished download is still on the disk, and sets `Missing`
+    /// or `Done` (see `file_status`). Runs at startup, when the window gets focus, and before
+    /// Open file or Show in folder. The disk is read without the state lock.
+    pub fn check_files(&self) {
+        let finished: Vec<(String, PathBuf)> = {
+            let s = self.lock();
+            s.entries
+                .iter()
+                .filter(|e| !e.removed && e.run.is_none())
+                .filter(|e| {
+                    matches!(
+                        e.stored.view.status,
+                        DownloadStatus::Done | DownloadStatus::Missing
+                    )
+                })
+                .map(|e| (e.id().to_string(), final_path(&e.stored.view)))
+                .collect()
+        };
+        if finished.is_empty() {
+            return;
+        }
+        let found: Vec<(String, bool)> = finished
+            .into_iter()
+            .map(|(id, path)| (id, path.is_file()))
+            .collect();
+        let changed = {
+            let mut s = self.lock();
+            let mut changed = false;
+            for (id, exists) in found {
+                let Some(e) = s
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.id() == id && !e.removed && e.run.is_none())
+                else {
+                    continue;
+                };
+                if let Some(status) = file_status(e.stored.view.status, exists) {
+                    e.stored.view.status = status;
+                    e.dirty = true;
+                    changed = true;
+                }
+            }
+            changed
+        };
+        if changed {
+            self.save_now();
+            self.flush(false);
+        }
     }
 
     // ---- events and persistence ----
@@ -1299,22 +1715,19 @@ impl Core {
                 {
                     running = true;
                     let done = e.stored.view.done_bytes;
-                    let meter = e.meter.get_or_insert(SpeedMeter {
-                        last_bytes: done,
-                        last_at: now,
-                        ema: 0.0,
-                    });
-                    let speed = meter.sample(done, now);
-                    let eta = e
-                        .stored
-                        .view
-                        .total_bytes
-                        .filter(|_| speed > 0)
-                        .map(|t| t.saturating_sub(done) / speed.max(1));
-                    if speed != e.stored.view.speed || eta != e.stored.view.eta_seconds {
-                        e.stored.view.speed = speed;
-                        e.stored.view.eta_seconds = eta;
-                        e.dirty = true;
+                    let meter = e.meter.get_or_insert_with(|| SpeedMeter::new(done, now));
+                    if let Some(speed) = meter.sample(done, now) {
+                        let eta = e
+                            .stored
+                            .view
+                            .total_bytes
+                            .filter(|_| speed > 0)
+                            .map(|t| t.saturating_sub(done) / speed);
+                        if speed != e.stored.view.speed || eta != e.stored.view.eta_seconds {
+                            e.stored.view.speed = speed;
+                            e.stored.view.eta_seconds = eta;
+                            e.dirty = true;
+                        }
                     }
                 }
                 if e.dirty {
@@ -1433,6 +1846,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_status_follows_the_disk() {
+        use DownloadStatus::*;
+        assert_eq!(file_status(Done, false), Some(Missing));
+        assert_eq!(file_status(Missing, true), Some(Done));
+        assert_eq!(file_status(Done, true), None);
+        assert_eq!(file_status(Missing, false), None);
+        for status in [
+            Queued,
+            Downloading,
+            Paused,
+            Merging,
+            Converting,
+            Failed,
+            NeedsFfmpeg,
+        ] {
+            assert_eq!(file_status(status, false), None);
+            assert_eq!(file_status(status, true), None);
+        }
+    }
+
+    #[test]
     fn temp_names_keep_the_extension() {
         assert_eq!(
             temp_output(Path::new("D:/v/clip.mp4")),
@@ -1445,16 +1879,39 @@ mod tests {
     }
 
     #[test]
-    fn speed_meter_smooths() {
+    fn speed_meter_updates_once_per_second() {
         let t0 = Instant::now();
-        let mut m = SpeedMeter {
-            last_bytes: 0,
-            last_at: t0,
-            ema: 0.0,
-        };
-        assert_eq!(m.sample(1000, t0 + Duration::from_secs(1)), 1000);
-        let s = m.sample(4000, t0 + Duration::from_secs(2));
-        assert!(s > 1000 && s < 3000);
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut m = SpeedMeter::new(0, t0);
+        assert_eq!(m.sample(500, at(500)), None);
+        assert_eq!(m.sample(1000, at(1000)), Some(1000));
+        assert_eq!(m.sample(1500, at(1500)), None);
+        // A late tick still gives the update.
+        assert_eq!(m.sample(1950, at(1950)), Some(1000));
+    }
+
+    #[test]
+    fn speed_meter_averages_bursts_over_the_window() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut m = SpeedMeter::new(0, t0);
+        // 1000 bytes arrive every second in one burst, as with HLS segments.
+        let mut last = None;
+        for tick in 1..=20u64 {
+            let done = tick / 2 * 1000;
+            if let Some(speed) = m.sample(done, at(tick * 500)) {
+                last = Some(speed);
+            }
+        }
+        assert_eq!(last, Some(1000));
+        // Old samples leave the window: 5 s of 2000 bytes/s after the first 10 s.
+        for tick in 21..=30u64 {
+            let done = 10_000 + (tick - 20) * 1000;
+            if let Some(speed) = m.sample(done, at(tick * 500)) {
+                last = Some(speed);
+            }
+        }
+        assert_eq!(last, Some(2000));
     }
 
     #[test]
@@ -1764,6 +2221,49 @@ mod tests {
     }
 
     #[test]
+    fn copy_args_keep_the_subtitle_track_only_when_there_is_one() {
+        let recode = tools::Recode {
+            video: Some(tools::VideoEncode {
+                encoder: "libx264",
+                bitrate: 5_000_000,
+            }),
+            audio: false,
+        };
+        let args = copy_args(
+            Path::new("a.webm"),
+            true,
+            &recode,
+            Path::new("a.siphon-tmp.mp4"),
+        );
+        let joined = args.join(" ");
+        assert!(joined.starts_with("-i a.webm -map 0:v:0 -map 0:a? -map 0:s? "));
+        assert!(joined.contains("-c:v libx264") && joined.contains("-c:a copy"));
+        assert!(joined.contains("-c:s mov_text"));
+        let args = copy_args(
+            Path::new("a.webm"),
+            false,
+            &recode,
+            Path::new("a.siphon-tmp.mp4"),
+        );
+        assert!(!args.iter().any(|a| a == "0:s?"));
+    }
+
+    #[test]
+    fn copy_eta_follows_the_time_so_far() {
+        assert_eq!(copy_eta(Duration::from_secs(60), 0.25), Some(180));
+        assert_eq!(copy_eta(Duration::from_secs(1), 0.005), None);
+        assert_eq!(copy_eta(Duration::from_secs(60), 1.0), None);
+    }
+
+    #[test]
+    fn bitrate_of_is_the_average_over_the_duration() {
+        // The VP9 file that was encoded at 18.4 Mbps: 1 014 849 356 bytes, 4394.866 s.
+        assert_eq!(bitrate_of(1_014_849_356, 4394.866), Some(1_847_336));
+        assert_eq!(bitrate_of(1_000, 0.0), None);
+        assert_eq!(bitrate_of(0, 10.0), None);
+    }
+
+    #[test]
     fn h264_bitrate_doubles_the_source_within_limits() {
         // Instagram VP9 1078p at 931 kbps: twice is below the 1080p minimum.
         assert_eq!(h264_bitrate(Some(931_105), Some(1078)), 2_500_000);
@@ -1831,10 +2331,25 @@ mod tests {
             }),
             audio: true,
         };
+        // Step 1, as in `execute`: the original file, with the tracks copied.
+        let original = dir.path().join("original.webm");
+        tools::run_ffmpeg(
+            &ffmpeg,
+            &ffmpeg_args(&video, Some(&audio), None, None, &original),
+            Some(2.0),
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        tools::check_output(&ffmpeg, &original, &cancel)
+            .await
+            .expect("the original file passes the output check");
+        // Step 2, as in `make_copy`: the MP4 copy from the original file.
         let out = dir.path().join("converted.siphon-tmp.mp4");
         tools::run_ffmpeg(
             &ffmpeg,
-            &ffmpeg_args(&video, Some(&audio), None, Some(&recode), &out),
+            &copy_args(&original, false, &recode, &out),
             Some(2.0),
             &cancel,
             |_| {},

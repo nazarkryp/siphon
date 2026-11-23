@@ -13,7 +13,9 @@ mod tools;
 mod tools_install;
 mod util;
 
-use tauri::Manager;
+use std::sync::Arc;
+
+use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -33,14 +35,26 @@ pub fn run() {
             let downloads = store::load_downloads(&data_dir);
             let core = core::Core::new(app.handle().clone(), data_dir, settings, downloads);
             app.manage(core.clone());
+            core.apply_theme();
 
             let detect = core.clone();
             tauri::async_runtime::spawn(async move {
                 detect.detect_tools().await;
             });
+            let files = core.clone();
+            tauri::async_runtime::spawn_blocking(move || files.check_files());
             core.start_ticker();
             clipboard::start_watcher(core);
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // A finished file can be moved or deleted while Siphon is in the background.
+            if let WindowEvent::Focused(true) = event
+                && let Some(core) = window.try_state::<Arc<core::Core>>()
+            {
+                let core = core.inner().clone();
+                tauri::async_runtime::spawn_blocking(move || core.check_files());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -53,6 +67,8 @@ pub fn run() {
             commands::start_now,
             commands::retry_download,
             commands::cancel_download,
+            commands::skip_compatible_copy,
+            commands::make_compatible_copy,
             commands::remove_download,
             commands::update_options,
             commands::save_settings,

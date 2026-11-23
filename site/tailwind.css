@@ -1,0 +1,69 @@
+/* Tailwind input for the Siphon product page. Build: npm run site:build */
+@import "tailwindcss" source(none);
+@source "./index.html";
+
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Only these colors exist on the page. Siphon blue comes from app-icon.svg. */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-paper: #f3f7fc;
+  --color-tint: #dce9f9;
+  --color-line: #ccdaec;
+  --color-ink: #0e1a2b;
+  --color-ink-2: #33425a;
+  --color-muted: #4e5c72;
+  --color-accent: #0075de;
+  --color-accent-hover: #0063bd;
+  --color-accent-ink: #005aad; /* accent for small text: 6.4:1 on paper */
+  --color-night: #0d1626;
+  --color-night-line: #44526b;
+  --color-night-muted: #b5c2d6;
+
+  --text-meta: 0.8125rem;
+  --text-small: 0.9375rem;
+  --text-body: 1.0625rem;
+  --text-lede: 1.1875rem;
+  --text-promise: 1.3125rem;
+  --text-promise--line-height: 1.2;
+  --text-promise--letter-spacing: -0.015em;
+  --text-wordmark: 1.5rem;
+  --text-wordmark--letter-spacing: -0.04em;
+  --text-h3: clamp(1.5rem, 1rem + 1.2vw, 2rem);
+  --text-h3--line-height: 1.1;
+  --text-h3--letter-spacing: -0.03em;
+  --text-h2: clamp(2rem, 1rem + 3.2vw, 3.75rem);
+  --text-h2--line-height: 1.02;
+  --text-h2--letter-spacing: -0.04em;
+  --text-download: clamp(2.5rem, 1rem + 5vw, 5.25rem);
+  --text-download--line-height: 0.98;
+  --text-download--letter-spacing: -0.045em;
+  --text-display: clamp(2.75rem, 1.25rem + 6.5vw, 6.875rem);
+  --text-display--line-height: 0.94;
+  --text-display--letter-spacing: -0.05em;
+
+  --spacing-gutter: clamp(1.25rem, 4vw, 2rem);
+  --spacing-section: clamp(3.5rem, 7vw, 6rem);
+
+  --shadow-window: 0 30px 70px -30px rgb(0 117 222 / 0.45);
+  --shadow-shot: 0 12px 32px -16px rgb(0 117 222 / 0.35); /* a screen crop on a feature panel */
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    font-size-adjust: from-font;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a:focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 3px;
+  }
+}

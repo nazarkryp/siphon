@@ -11,9 +11,13 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-/* macOS: the room for the traffic lights is wider than Settings. */
+/* macOS: the room for the traffic lights is wider than Settings. The end column is narrower,
+   so the gap before Settings stays small. */
 .window-bar--mac {
   --bar-side: var(--window-traffic-lights-width);
+  grid-template-columns:
+    var(--bar-side) minmax(0, 1fr)
+    calc(var(--control-height) + var(--space-5) + var(--space-6));
 }
 
 /* Windows: Settings, the drag gap and the caption buttons are wider than the logo. */

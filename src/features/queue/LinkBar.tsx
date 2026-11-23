@@ -98,7 +98,13 @@ export function LinkForm({ link }: { link: LinkBarState }) {
           onPaste={onPaste}
         />
       </label>
-      <Button type="submit" variant="primary" loading={busy} disabled={value.trim() === ""}>
+      <Button
+        type="submit"
+        variant="primary"
+        className="link-form__fetch"
+        loading={busy}
+        disabled={value.trim() === ""}
+      >
         Fetch
       </Button>
     </form>

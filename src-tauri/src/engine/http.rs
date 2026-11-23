@@ -10,7 +10,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use super::PartSink;
+use super::{ConnLimit, PartSink};
 use crate::job::{Chunk, PartState};
 use crate::net::{self, DlError};
 
@@ -69,6 +69,7 @@ pub async fn download(
     };
 
     let local = cancel.child_token();
+    let limit = Arc::new(ConnLimit::new(connections as usize));
     let mut tasks = JoinSet::new();
     for (idx, chunk) in chunks.into_iter().enumerate() {
         if chunk.complete() {
@@ -84,6 +85,7 @@ pub async fn download(
             ranged: probe.ranged,
             sink: sink.clone(),
             cancel: local.clone(),
+            limit: limit.clone(),
         };
         tasks.spawn(job.run());
     }
@@ -260,25 +262,40 @@ struct ChunkJob {
     ranged: bool,
     sink: Arc<dyn PartSink>,
     cancel: CancellationToken,
+    limit: Arc<ConnLimit>,
 }
 
 impl ChunkJob {
     async fn run(mut self) -> Result<(), DlError> {
+        let mut permit = self.limit.acquire(&self.cancel).await?;
         let mut attempt = 0;
         loop {
             let before = self.chunk.done;
+            let mark = self.limit.mark();
             match self.fetch().await {
                 Ok(()) => return Ok(()),
                 Err(e) if e.retryable && !self.cancel.is_cancelled() => {
-                    if self.chunk.done > before {
+                    let own_progress = self.chunk.done > before;
+                    if own_progress {
                         attempt = 0;
                     }
                     attempt += 1;
-                    if attempt >= net::MAX_ATTEMPTS {
-                        return Err(e);
-                    }
                     if !net::backoff(attempt, &self.cancel).await {
                         return Err(DlError::cancelled());
+                    }
+                    // Other chunks got data while this one failed: the server limits connections.
+                    if !own_progress && self.limit.progressed_since(mark) {
+                        match self.limit.shrink(permit) {
+                            None => {
+                                attempt -= 1;
+                                permit = self.limit.acquire(&self.cancel).await?;
+                                continue;
+                            }
+                            Some(p) => permit = p,
+                        }
+                    }
+                    if attempt >= net::MAX_ATTEMPTS {
+                        return Err(e);
                     }
                 }
                 Err(e) => return Err(e),
@@ -334,6 +351,7 @@ impl ChunkJob {
             };
             match next {
                 Some(Ok(bytes)) => {
+                    self.limit.record_progress();
                     let take = match remaining(&self.chunk) {
                         Some(r) => (bytes.len() as u64).min(r - buf.len() as u64) as usize,
                         None => bytes.len(),
@@ -527,6 +545,50 @@ mod tests {
             served_after < data.len() as u64,
             "resume must not download everything again"
         );
+    }
+
+    #[tokio::test]
+    async fn adapts_to_server_connection_limit() {
+        let data = body(8 * MIN_CHUNK as usize);
+        let server = TestServer::start(
+            data.clone(),
+            TestServerOptions {
+                delay_per_chunk_ms: 5,
+                max_connections: Some(3),
+                ..Default::default()
+            },
+        )
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("f.part");
+        download(
+            &net::build_client(),
+            &server.url("/f.bin"),
+            &HeaderMap::new(),
+            &dest,
+            8,
+            Arc::new(MemorySink::default()),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert!(server.max_parallel() <= 3);
+    }
+
+    #[test]
+    fn connection_limit_keeps_one_slot() {
+        let limit = ConnLimit::new(2);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let cancel = CancellationToken::new();
+        let a = rt.block_on(limit.acquire(&cancel)).unwrap();
+        let b = rt.block_on(limit.acquire(&cancel)).unwrap();
+        assert!(limit.shrink(a).is_none());
+        assert_eq!(limit.limit(), 1);
+        assert!(limit.shrink(b).is_some(), "the last slot stays");
+        assert_eq!(limit.limit(), 1);
     }
 
     #[tokio::test]

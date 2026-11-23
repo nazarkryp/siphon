@@ -12,6 +12,8 @@ pub struct TestServerOptions {
     pub ranges: bool,
     pub status: Option<u16>,
     pub delay_per_chunk_ms: u64,
+    /// Closes a new connection at once when this many are already open.
+    pub max_connections: Option<usize>,
 }
 
 impl Default for TestServerOptions {
@@ -20,6 +22,7 @@ impl Default for TestServerOptions {
             ranges: true,
             status: None,
             delay_per_chunk_ms: 0,
+            max_connections: None,
         }
     }
 }
@@ -91,6 +94,11 @@ impl TestServer {
                 let s = s.clone();
                 tokio::spawn(async move {
                     let n = s.active.fetch_add(1, Ordering::SeqCst) + 1;
+                    if s.opts.max_connections.is_some_and(|max| n > max) {
+                        s.active.fetch_sub(1, Ordering::SeqCst);
+                        drop(sock);
+                        return;
+                    }
                     s.max_active.fetch_max(n, Ordering::SeqCst);
                     let _ = handle(sock, &s).await;
                     s.active.fetch_sub(1, Ordering::SeqCst);

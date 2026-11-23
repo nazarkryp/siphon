@@ -8,8 +8,18 @@ import { InstallProgress } from "../tools/InstallProgress";
 import { TOOL_INFO, useToolInstall } from "../tools/useToolInstall";
 import { isUpToDate } from "../tools/useToolUpdates";
 
-function ToolPill({ status, required, upToDate }: { status: ToolStatus | null; required: boolean; upToDate: boolean }) {
-  if (!status) {
+function ToolPill({
+  status,
+  detecting,
+  required,
+  upToDate,
+}: {
+  status: ToolStatus | null;
+  detecting: boolean;
+  required: boolean;
+  upToDate: boolean;
+}) {
+  if (!status || detecting) {
     return (
       <Pill tone="queued" icon={<SpinnerIcon size="sm" spin />}>
         Checking…
@@ -39,6 +49,8 @@ interface ToolSettingProps {
   tool: ToolId;
   /** Null until the first tool detection ends. */
   status: ToolStatus | null;
+  /** True while Siphon detects the tools again. The status is old until it ends. */
+  detecting: boolean;
   /** Null while Siphon checks for a newer release. */
   update: ToolUpdate | null;
   required: boolean;
@@ -49,7 +61,17 @@ interface ToolSettingProps {
 }
 
 /** Path field, status pill and Install or Update button of one tool. */
-export function ToolSetting({ tool, status, update, required, value, onChange, inputRef, hint }: ToolSettingProps) {
+export function ToolSetting({
+  tool,
+  status,
+  detecting,
+  update,
+  required,
+  value,
+  onChange,
+  inputRef,
+  hint,
+}: ToolSettingProps) {
   const { install, start } = useToolInstall(tool);
   const installing = install?.status === "running";
   const failed = install?.status === "failed";
@@ -75,7 +97,7 @@ export function ToolSetting({ tool, status, update, required, value, onChange, i
             {name} <span className="settings__label-note">· {required ? "required" : "optional"}</span>
           </span>
         }
-        labelAside={<ToolPill status={status} required={required} upToDate={upToDate} />}
+        labelAside={<ToolPill status={status} detecting={detecting} required={required} upToDate={upToDate} />}
         value={value}
         placeholder={status?.path ?? `Empty: find ${name} on PATH`}
         disabled={installing}

@@ -1,4 +1,6 @@
 :root {
+  color-scheme: light;
+
   /* Text */
   --color-text: rgba(0, 0, 0, 0.95);
   --color-text-body: #31302e;
@@ -18,10 +20,6 @@
   --color-backdrop: rgba(49, 48, 46, 0.32);
   /* macOS sheets: a lighter shade, because the sheet hangs from the window bar and is clearly on top. */
   --color-backdrop-sheet: rgba(49, 48, 46, 0.12);
-
-  /* Brand: the logo gradient. app-icon.svg uses the same values. */
-  --color-brand-start: #2a96ff;
-  --color-brand-end: #005bc0;
 
   /* Action */
   --color-accent: #0075de;
@@ -138,6 +136,77 @@
   --focus-field-shadow: 0 0 0 1px var(--color-focus), 0 0 0 4px var(--color-accent-soft);
 
   --duration-fast: 120ms;
-  --duration-sheet: 360ms;
+  --duration-sheet: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Dark theme. `lib/theme.ts` sets `data-theme`. Every color and shadow token of `:root` has a value here. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Text */
+  --color-text: rgba(255, 255, 255, 0.92);
+  --color-text-body: #d6d3cf;
+  --color-text-secondary: #a6a29c;
+  --color-text-muted: #7d7873;
+  --color-on-accent: #ffffff;
+
+  /* Surfaces and lines */
+  --color-surface: #201f1e;
+  --color-surface-alt: #292827;
+  --color-surface-dark: #3d3c3a;
+  --color-hover: rgba(255, 255, 255, 0.06);
+  --color-pressed: rgba(255, 255, 255, 0.1);
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-input-border: #44423f;
+  --color-track: rgba(255, 255, 255, 0.13);
+  --color-backdrop: rgba(0, 0, 0, 0.5);
+  --color-backdrop-sheet: rgba(0, 0, 0, 0.3);
+
+  /* Action. White text on the accent needs 4.5:1, so the accent stays #0075de. */
+  --color-accent: #0075de;
+  --color-accent-hover: #2a86e6;
+  --color-accent-soft: #16283b;
+  --color-accent-selected: #1b3552;
+  --color-link: #5aaeff;
+  --color-link-strong: #7dc0ff;
+  --color-focus: #4da3ff;
+  --color-disabled-bg: rgba(255, 255, 255, 0.06);
+  --color-disabled-text: #7d7873;
+
+  /* Status */
+  --status-queued-bg: #2f2e2c;
+  --status-queued-fg: #d6d3cf;
+  --status-downloading-bg: #16314d;
+  --status-downloading-fg: #8cc4ff;
+  --status-downloading-bar: #2a96ff;
+  --status-downloading-bar-light: #2c5f8f;
+  --status-paused-bg: #3a3229;
+  --status-paused-fg: #e0c29a;
+  --status-paused-bar: #8a857f;
+  --status-merging-bg: #33294a;
+  --status-merging-fg: #cdb8ef;
+  --status-merging-bar: #a98ad8;
+  --status-merging-bar-alt: #6d5487;
+  --status-done-bg: #1c3a25;
+  --status-done-fg: #7fd894;
+  --status-done-bar: #2fbf4f;
+  --status-done-soft: #18261c;
+  --status-done-border: rgba(127, 216, 148, 0.35);
+  --status-failed-bg: #45281a;
+  --status-failed-fg: #ffab73;
+  --status-failed-strong: #ffc49c;
+  --status-failed-bar: #f0752a;
+  --status-failed-soft: #2b1f18;
+  --status-failed-border: rgba(255, 171, 115, 0.3);
+  --status-needs-ffmpeg-bg: #2f2e2c;
+  --status-needs-ffmpeg-fg: #d6d3cf;
+  --status-needs-ffmpeg-border: rgba(255, 255, 255, 0.12);
+
+  /* Shadows */
+  --shadow-card: rgba(0, 0, 0, 0.3) 0 4px 18px, rgba(0, 0, 0, 0.2) 0 2px 8px;
+  --shadow-deep: rgba(0, 0, 0, 0.3) 0 3px 7px, rgba(0, 0, 0, 0.4) 0 14px 28px,
+    rgba(0, 0, 0, 0.4) 0 23px 52px;
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sheet: 0 10px 34px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
 }

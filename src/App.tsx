@@ -10,7 +10,8 @@ import { QueueScreen } from "./features/queue/QueueScreen";
 import { RemoveDialog } from "./features/queue/RemoveDialog";
 import { SettingsDialog } from "./features/settings/SettingsDialog";
 import { isMac } from "./lib/platform";
-import { DialogsContext, type DialogRequest } from "./state/dialogs";
+import { useTheme } from "./lib/theme";
+import { DialogExitContext, DialogsContext, type DialogRequest } from "./state/dialogs";
 import { StoreProvider, useStore } from "./state/store";
 import "./app.css";
 
@@ -36,10 +37,34 @@ function ActiveDialog({ request, onClose }: { request: DialogRequest; onClose: (
   }
 }
 
+// A new request remounts the dialog, so it starts with a fresh state and its enter animation.
+const dialogKeys = new WeakMap<DialogRequest, number>();
+let nextDialogKey = 0;
+function dialogKey(request: DialogRequest): number {
+  let key = dialogKeys.get(request);
+  if (key === undefined) {
+    key = nextDialogKey++;
+    dialogKeys.set(request, key);
+  }
+  return key;
+}
+
 function LoadGate() {
   const { state, reload } = useStore();
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
-  const dialogs = useMemo(() => ({ open: setDialog }), []);
+  // A closing dialog stays mounted until its exit animation ends.
+  const [closing, setClosing] = useState(false);
+  const dialogs = useMemo(
+    () => ({
+      open: (request: DialogRequest) => {
+        setClosing(false);
+        setDialog(request);
+      },
+    }),
+    [],
+  );
+  const exit = useMemo(() => ({ closing, onExited: () => setDialog(null) }), [closing]);
+  useTheme(state.settings?.theme ?? "system");
 
   if (state.load.status === "loading" && !state.settings) {
     return (
@@ -73,7 +98,11 @@ function LoadGate() {
     <DialogsContext.Provider value={dialogs}>
       <QueueScreen />
       <ClipboardPrompt />
-      {dialog && <ActiveDialog request={dialog} onClose={() => setDialog(null)} />}
+      {dialog && (
+        <DialogExitContext.Provider value={exit}>
+          <ActiveDialog key={dialogKey(dialog)} request={dialog} onClose={() => setClosing(true)} />
+        </DialogExitContext.Provider>
+      )}
     </DialogsContext.Provider>
   );
 }

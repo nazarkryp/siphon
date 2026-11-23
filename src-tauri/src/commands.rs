@@ -1,6 +1,6 @@
 //! Tauri commands. Names match src/api/index.ts.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::State;
@@ -73,6 +73,16 @@ pub fn cancel_download(core: Core_<'_>, id: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
+pub fn skip_compatible_copy(core: Core_<'_>, id: String) -> CmdResult<()> {
+    core.skip_compatible_copy(&id)
+}
+
+#[tauri::command]
+pub fn make_compatible_copy(core: Core_<'_>, id: String) -> CmdResult<()> {
+    core.make_compatible_copy(&id)
+}
+
+#[tauri::command]
 pub fn remove_download(core: Core_<'_>, id: String, delete_file: bool) -> CmdResult<()> {
     core.remove(&id, delete_file)
 }
@@ -130,24 +140,51 @@ pub fn free_space(folder: String) -> Option<u64> {
     disk_free_space(&PathBuf::from(folder))
 }
 
+/// Text for a finished download whose file is gone. Names the folder, not the full path.
+fn missing_file_message(path: &Path) -> String {
+    let folder = path
+        .parent()
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.parent().unwrap_or(path).display().to_string());
+    format!("The file is not in {folder} anymore. It was moved or deleted.")
+}
+
+/// Fails when a finished download's file is gone. Then it also marks the row as `Missing`.
+fn require_file(core: &Core, path: &Path) -> CmdResult<()> {
+    if path.is_file() {
+        return Ok(());
+    }
+    core.check_files();
+    Err(missing_file_message(path))
+}
+
 #[tauri::command]
 pub fn open_file(core: Core_<'_>, id: String) -> CmdResult<()> {
     let (path, is_file) = core.file_path(&id)?;
-    if !is_file || !path.exists() {
-        return Err("The file is not on the disk anymore.".into());
+    if !is_file {
+        return Err("This download is not finished yet.".into());
     }
+    require_file(&core, &path)?;
     core.app()
         .opener()
         .open_path(path.display().to_string(), None::<&str>)
-        .map_err(|e| format!("Windows could not open the file: {e}."))
+        .map_err(|e| format!("Siphon could not open the file: {e}."))
 }
 
 #[tauri::command]
 pub fn show_in_folder(core: Core_<'_>, id: String) -> CmdResult<()> {
     let (path, is_file) = core.file_path(&id)?;
-    let result = if is_file && path.exists() {
+    let result = if is_file {
+        require_file(&core, &path)?;
         core.app().opener().reveal_item_in_dir(&path)
     } else {
+        if !path.is_dir() {
+            return Err(format!(
+                "The folder {} is not on the disk anymore.",
+                path.display()
+            ));
+        }
         core.app()
             .opener()
             .open_path(path.display().to_string(), None::<&str>)

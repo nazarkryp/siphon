@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "site:build": "tailwindcss -i site/tailwind.css -o site/site.css --minify",
+    "site:dev": "tailwindcss -i site/tailwind.css -o site/site.css --watch"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -17,10 +19,12 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.0.16"
   }

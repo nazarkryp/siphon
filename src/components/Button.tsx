@@ -1,9 +1,10 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { SpinnerIcon } from "./icons";
 
 type Variant = "primary" | "secondary" | "ghost" | "link";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
   variant?: Variant;
   icon?: ReactNode;
   /** Shows a spinner and blocks clicks while an action runs. */

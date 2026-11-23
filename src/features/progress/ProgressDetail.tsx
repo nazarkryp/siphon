@@ -15,7 +15,9 @@ import "./progress.css";
 function activeTone(status: DownloadStatus): BarTone {
   if (status === "downloading") return "downloading";
   if (status === "failed") return "failed";
-  if (status === "merging" || status === "converting" || status === "done") return "done";
+  if (status === "merging" || status === "converting" || status === "done" || status === "missing") {
+    return "done";
+  }
   return "paused";
 }
 
@@ -205,7 +207,7 @@ function StreamsView({ download, detail }: { download: Download; detail: Streams
       <ol className="step-lines">
         {partStep("Video", videoDone)}
         {partStep("Audio", audioDone)}
-        {download.status === "done" ? (
+        {download.status === "done" || download.status === "missing" ? (
           <li className="step-line step-line--done">
             <CheckCircleIcon />
             Merged with ffmpeg
