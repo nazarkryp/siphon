@@ -13,6 +13,7 @@ import { applyTheme } from "../../lib/theme";
 import type { SettingsFocus } from "../../state/dialogs";
 import { useAppData, useStore } from "../../state/store";
 import { useToolUpdates } from "../tools/useToolUpdates";
+import { addSite, PrefetchSites } from "./PrefetchSites";
 import { ToolSetting } from "./ToolSetting";
 import "./settings.css";
 
@@ -56,6 +57,8 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
   const [detecting, setDetecting] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [siteInput, setSiteInput] = useState("");
+  const [siteError, setSiteError] = useState<string | null>(null);
 
   function update(patch: Partial<Settings>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -81,6 +84,20 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
   useEffect(() => {
     update({ ytDlpPath: settings.ytDlpPath });
   }, [settings.ytDlpPath]);
+
+  /** Adds the site in the field to the list. Gives null when the field holds no valid site. */
+  function addPendingSite(): string[] | null {
+    if (siteInput.trim() === "") return draft.prefetchSites;
+    const result = addSite(siteInput, draft.prefetchSites);
+    if ("error" in result) {
+      setSiteError(result.error);
+      return null;
+    }
+    update({ prefetchSites: result.sites });
+    setSiteInput("");
+    setSiteError(null);
+    return result.sites;
+  }
 
   async function browse() {
     setBrowsing(true);
@@ -109,6 +126,9 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
   }
 
   async function save() {
+    // A site typed in the field but not added yet is saved too.
+    const prefetchSites = addPendingSite();
+    if (!prefetchSites) return;
     setSaving(true);
     setError(null);
     try {
@@ -117,6 +137,7 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
         downloadFolder: draft.downloadFolder.trim(),
         ffmpegPath: draft.ffmpegPath?.trim() || null,
         ytDlpPath: draft.ytDlpPath?.trim() || null,
+        prefetchSites,
       });
       dispatch({ type: "settingsSaved", settings: saved });
       onClose();
@@ -310,7 +331,7 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
               describedBy={ids.clipboardHint}
             />
           </div>
-          <div className="settings__item settings__item--last">
+          <div className="settings__item">
             <div className="settings__text">
               <div className="settings__label" id={ids.prefetch}>
                 Smart prefetch
@@ -331,6 +352,18 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
               disabled={!draft.clipboardWatch}
             />
           </div>
+          <PrefetchSites
+            sites={draft.prefetchSites}
+            input={siteInput}
+            error={siteError}
+            disabled={!draft.clipboardWatch || !draft.smartPrefetch}
+            onInputChange={(input) => {
+              setSiteInput(input);
+              setSiteError(null);
+            }}
+            onAdd={() => void addPendingSite()}
+            onRemove={(site) => update({ prefetchSites: draft.prefetchSites.filter((s) => s !== site) })}
+          />
         </section>
 
         <section className="settings__section">

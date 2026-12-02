@@ -97,12 +97,11 @@ pub fn is_video_page(url: &str) -> bool {
     let Some(host) = u.host_str().map(str::to_ascii_lowercase) else {
         return false;
     };
-    let Some(site) = VIDEO_SITES.iter().copied().find(|site| {
-        host == *site
-            || host
-                .strip_suffix(site)
-                .is_some_and(|rest| rest.ends_with('.'))
-    }) else {
+    let Some(site) = VIDEO_SITES
+        .iter()
+        .copied()
+        .find(|site| on_site(&host, site))
+    else {
         return false;
     };
     let path: Vec<&str> = u
@@ -146,6 +145,30 @@ pub fn is_video_page(url: &str) -> bool {
         },
         _ => false,
     }
+}
+
+/// True when the link is on a site from the user's prefetch list (`Settings.prefetch_sites`)
+/// or on one of its subdomains, and is not the home page. Siphon does not know the video
+/// page paths of these sites, so every other link on them counts.
+pub fn is_listed_site_page(url: &str, sites: &[String]) -> bool {
+    let Ok(u) = url::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = u.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    let has_path = u
+        .path_segments()
+        .is_some_and(|mut s| s.any(|p| !p.is_empty()));
+    has_path && sites.iter().any(|site| on_site(&host, site))
+}
+
+/// True when `host` is `site` or one of its subdomains.
+fn on_site(host: &str, site: &str) -> bool {
+    host == site
+        || host
+            .strip_suffix(site)
+            .is_some_and(|rest| rest.ends_with('.'))
 }
 
 pub async fn resolve(
@@ -527,6 +550,31 @@ mod tests {
         for url in others {
             assert!(!is_video_page(url), "{url}");
         }
+    }
+
+    #[test]
+    fn finds_pages_on_listed_sites() {
+        let sites = ["dood.to".to_string(), "lulu.st".to_string()];
+        for url in [
+            "https://dood.to/d/abc",
+            "https://DOOD.to/e/abc?x=1",
+            "https://www.dood.to/abc",
+            "https://cdn.lulu.st/v/abc.html",
+        ] {
+            assert!(is_listed_site_page(url, &sites), "{url}");
+        }
+        for url in [
+            "https://dood.to",
+            "https://dood.to/",
+            "https://www.dood.to/?ref=1",
+            "https://notdood.to/d/abc",
+            "https://dood.to.evil.test/d/abc",
+            "https://example.com/d/abc",
+            "not a link",
+        ] {
+            assert!(!is_listed_site_page(url, &sites), "{url}");
+        }
+        assert!(!is_listed_site_page("https://dood.to/d/abc", &[]));
     }
 
     #[test]

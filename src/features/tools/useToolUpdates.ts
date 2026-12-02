@@ -29,8 +29,18 @@ export function useToolUpdates() {
 
 /** True when the found tool is a release build at the newest version. */
 export function isUpToDate(status: ToolStatus | null, update: ToolUpdate | null): boolean {
-  if (!status?.found || status.devBuild || !status.version || !update?.latest) return false;
-  return !isNewer(update.latest, status.version);
+  return newerRelease(status, update) === false;
+}
+
+/** True when the found tool is a release build and a newer release exists. */
+export function hasUpdate(status: ToolStatus | null, update: ToolUpdate | null): boolean {
+  return newerRelease(status, update) === true;
+}
+
+/** Null when Siphon cannot compare: no tool, a development build, no version or no release. */
+function newerRelease(status: ToolStatus | null, update: ToolUpdate | null): boolean | null {
+  if (!status?.found || status.devBuild || !status.version || !update?.latest) return null;
+  return isNewer(update.latest, status.version);
 }
 
 /** Compares versions such as "9.0.2" or "2026.10.26.1" number by number. */

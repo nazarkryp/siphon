@@ -81,9 +81,17 @@ struct Format {
     protocol: Option<String>,
     http_headers: Option<HashMap<String, String>>,
     has_drm: Option<serde_json::Value>,
+    language_preference: Option<i32>,
 }
 
 impl Format {
+    /// yt-dlp's rank of the audio language. YouTube: 10 = original track, 5 = default,
+    /// -1 = other (for example an auto-translated dub), -10 = audio description.
+    /// A site without language tracks gives no value; yt-dlp then uses -1.
+    fn language_rank(&self) -> i32 {
+        self.language_preference.unwrap_or(-1)
+    }
+
     fn usable(&self) -> bool {
         let protocol_ok = matches!(
             self.protocol.as_deref(),
@@ -238,6 +246,7 @@ fn from_info(info: Info, input_url: &str) -> Outcome {
             protocol: info.protocol.clone(),
             http_headers: info.http_headers.clone(),
             has_drm: None,
+            language_preference: None,
         });
     }
     let usable: Vec<Format> = formats.into_iter().filter(Format::usable).collect();
@@ -245,9 +254,18 @@ fn from_info(info: Info, input_url: &str) -> Outcome {
         return Outcome::NotFound("yt-dlp found no format that Siphon can download.".into());
     }
 
+    // A video with several audio tracks (YouTube auto-translated dubs) lists each track as its
+    // own format. Use only the best-ranked language: the original track.
+    let best_language = usable
+        .iter()
+        .filter(|f| f.has_audio())
+        .map(Format::language_rank)
+        .max()
+        .unwrap_or(-1);
+    let other_language = |f: &Format| f.has_audio() && f.language_rank() < best_language;
     let audio_only: Vec<&Format> = usable
         .iter()
-        .filter(|f| !f.has_video() && f.has_audio())
+        .filter(|f| !f.has_video() && f.has_audio() && !other_language(f))
         .collect();
     let best_audio_for = |video_ext: &str| -> Option<Format> {
         let rate = |f: &&Format| f.abr.or(f.tbr).unwrap_or(0.0);
@@ -262,7 +280,9 @@ fn from_info(info: Info, input_url: &str) -> Outcome {
 
     let mut candidates: Vec<Candidate> = Vec::new();
     for f in usable.iter().filter(|f| f.has_video()) {
-        let video_only = f.acodec.as_deref() == Some("none");
+        // A video with audio in another language takes the original audio as a separate
+        // stream. ffmpeg then keeps only the video track of this file (`0:v:0`).
+        let video_only = f.acodec.as_deref() == Some("none") || other_language(f);
         let audio = if video_only {
             match best_audio_for(f.ext()) {
                 Some(a) => Some(a),
@@ -680,6 +700,37 @@ mod tests {
         assert_eq!(choices[4].output_ext.as_deref(), Some("webm"));
         assert_eq!(choices[5].output_ext.as_deref(), Some("m4a"));
         assert_eq!(stream.suggested_file_name, "Demo_ part 1.mp4");
+    }
+
+    #[test]
+    fn uses_the_original_audio_track() {
+        // YouTube with an auto-translated dub: the dubbed tracks have the higher bitrate.
+        let info: Info = serde_json::from_str(r#"{
+          "title": "Dub", "formats": [
+            {"format_id": "140-0", "ext": "m4a", "url": "https://s/a140-de", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 135.0, "language_preference": -1, "protocol": "https"},
+            {"format_id": "140-1", "ext": "m4a", "url": "https://s/a140-en", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 129.0, "language_preference": 10, "protocol": "https"},
+            {"format_id": "140-2", "ext": "m4a", "url": "https://s/a140-ad", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 140.0, "language_preference": -10, "protocol": "https"},
+            {"format_id": "251-0", "ext": "webm", "url": "https://s/a251-de", "vcodec": "none", "acodec": "opus", "abr": 150.0, "language_preference": -1, "protocol": "https"},
+            {"format_id": "251-1", "ext": "webm", "url": "https://s/a251-en", "vcodec": "none", "acodec": "opus", "abr": 140.0, "language_preference": 10, "protocol": "https"},
+            {"format_id": "137", "ext": "mp4", "url": "https://s/v137", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "tbr": 4000.0, "protocol": "https"},
+            {"format_id": "18", "ext": "mp4", "url": "https://s/v18", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "height": 360, "tbr": 500.0, "language_preference": 5, "protocol": "https"}
+          ]
+        }"#).unwrap();
+        let Outcome::Found { choices, .. } = from_info(info, "https://y.test/watch?v=1") else {
+            panic!("expected formats");
+        };
+        let audio = |c: &Choice| c.spec.audio.as_ref().map(|a| a.url.clone());
+        // 1080p pairs with the original m4a track.
+        assert_eq!(audio(&choices[0]).as_deref(), Some("https://s/a140-en"));
+        // 360p has a muxed audio track in another language, so it takes the original audio too.
+        assert!(choices[1].spec.primary.url.ends_with("v18"));
+        assert_eq!(audio(&choices[1]).as_deref(), Some("https://s/a140-en"));
+        // Audio only: the original Opus and AAC tracks.
+        let audio_only: Vec<_> = choices[2..]
+            .iter()
+            .map(|c| c.spec.primary.url.as_str())
+            .collect();
+        assert_eq!(audio_only, ["https://s/a251-en", "https://s/a140-en"]);
     }
 
     #[test]

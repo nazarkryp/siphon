@@ -40,10 +40,12 @@ The code is the source of truth. This file gives the rules that the code does no
 | An action on a row that is not shown all the time | `Menu` (the "…" button) |
 | On/off setting | `Switch` with the "On"/"Off" text next to it |
 | A number with a small range | `NumberStepper` |
+| A short list of names the user adds and removes (sites to prefetch) | `TextField` with an "Add" button (Enter adds too), then a bordered list with one `IconButton size="sm"` "Remove <name>" per row. Save also adds a name that is still in the field |
 | Two to four exclusive choices | `SegmentedControl` |
 | Filter of a list | `Tabs` with a count |
 | A problem that blocks part of the app (a tool is missing) | `Banner tone="warning"` above the list |
 | Information that the user can dismiss | `Banner tone="neutral"` |
+| Information inside a dialog that does not block the task ("You already downloaded this link") | `Banner tone="neutral"` without Dismiss |
 | A short result of an action ("Link copied.") or an error that has no place | `Notices` |
 | A task that needs input | `Dialog` |
 | Download status | `StatusPill`. Download type: `KindBadge` |
@@ -67,6 +69,9 @@ The code is the source of truth. This file gives the rules that the code does no
   row: the message, a hint, and link buttons ("Download again", "Remove from list") in
   `.queue-row__links`.
 - An error shows the message in `--status-failed-fg` and the fix hint below it in the body color.
+- A tool pill in Settings uses the download tones: grey "Checking…", green "Ready" or "Up to date",
+  brown "Update available" (a newer release exists, with a download icon), orange "Not found" for
+  a required tool and grey "Not found" for an optional one. The pill shows the found version.
 - The MP4 copy of a finished download (`compatibleCopy`) keeps the row Done with its green pill,
   because the original file is already there. While it runs, the progress cell shows the merging
   tone with stripes and the Time-left column its estimate. A failed or interrupted copy uses the

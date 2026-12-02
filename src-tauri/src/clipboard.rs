@@ -20,10 +20,17 @@ pub fn start_watcher(core: Arc<Core>) {
                 continue;
             }
             last = text.clone();
-            if !core.settings().clipboard_watch {
+            let settings = core.settings();
+            if !settings.clipboard_watch {
                 continue;
             }
-            if let Some(url) = text.as_deref().and_then(link_in)
+            // The prefetch list counts only while Smart prefetch is on.
+            let sites: &[String] = if settings.smart_prefetch {
+                &settings.prefetch_sites
+            } else {
+                &[]
+            };
+            if let Some(url) = text.as_deref().and_then(|t| link_in(t, sites))
                 && !core.has_source(&url)
             {
                 let _ = core
@@ -44,9 +51,10 @@ const FILE_EXTENSIONS: &[&str] = &[
 ];
 
 /// The copied text counts only when it is one http(s) link and nothing else, and the
-/// link opens a video page on a known video site or a file with a known extension.
+/// link opens a video page on a known video site, a page on a site from the user's
+/// prefetch list (`sites`), or a file with a known extension.
 /// Home pages, articles and other pages give no prompt.
-pub fn link_in(text: &str) -> Option<String> {
+pub fn link_in(text: &str, sites: &[String]) -> Option<String> {
     let t = text.trim();
     if t.len() > 4096 || t.contains(char::is_whitespace) {
         return None;
@@ -55,7 +63,8 @@ pub fn link_in(text: &str) -> Option<String> {
     let is_file = FILE_EXTENSIONS
         .iter()
         .any(|ext| util::path_ends_with(&url, &format!(".{ext}")));
-    (is_file || resolve::is_video_page(&url)).then_some(url)
+    (is_file || resolve::is_video_page(&url) || resolve::is_listed_site_page(&url, sites))
+        .then_some(url)
 }
 
 #[cfg(test)]
@@ -65,12 +74,12 @@ mod tests {
     #[test]
     fn accepts_only_a_single_link() {
         assert_eq!(
-            link_in("  https://a.test/v.m3u8 \n").as_deref(),
+            link_in("  https://a.test/v.m3u8 \n", &[]).as_deref(),
             Some("https://a.test/v.m3u8")
         );
-        assert!(link_in("see https://a.test/v").is_none());
-        assert!(link_in("hello").is_none());
-        assert!(link_in("ftp://a.test/f").is_none());
+        assert!(link_in("see https://a.test/v", &[]).is_none());
+        assert!(link_in("hello", &[]).is_none());
+        assert!(link_in("ftp://a.test/f", &[]).is_none());
     }
 
     #[test]
@@ -83,7 +92,7 @@ mod tests {
             "https://www.youtube.com/watch?v=abc",
             "https://www.instagram.com/reel/abc/",
         ] {
-            assert!(link_in(url).is_some(), "{url}");
+            assert!(link_in(url, &[]).is_some(), "{url}");
         }
         for url in [
             "https://instagram.com",
@@ -93,7 +102,15 @@ mod tests {
             "https://a.test/article.html",
             "https://a.test/mp4",
         ] {
-            assert!(link_in(url).is_none(), "{url}");
+            assert!(link_in(url, &[]).is_none(), "{url}");
         }
+    }
+
+    #[test]
+    fn accepts_pages_on_listed_sites() {
+        let sites = ["dood.to".to_string()];
+        assert!(link_in("https://dood.to/d/abc", &sites).is_some());
+        assert!(link_in("https://dood.to/", &sites).is_none());
+        assert!(link_in("https://dood.to/d/abc", &[]).is_none());
     }
 }

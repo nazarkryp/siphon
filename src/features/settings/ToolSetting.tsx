@@ -3,26 +3,35 @@ import type { ToolId, ToolStatus, ToolUpdate } from "../../api";
 import { Button } from "../../components/Button";
 import { Pill } from "../../components/StatusPill";
 import { TextField } from "../../components/TextField";
-import { AlertCircleIcon, CheckIcon, MinusCircleIcon, SpinnerIcon } from "../../components/icons";
+import { AlertCircleIcon, CheckIcon, DownloadIcon, MinusCircleIcon, SpinnerIcon } from "../../components/icons";
 import { InstallProgress } from "../tools/InstallProgress";
 import { TOOL_INFO, useToolInstall } from "../tools/useToolInstall";
-import { isUpToDate } from "../tools/useToolUpdates";
+import { hasUpdate, isUpToDate } from "../tools/useToolUpdates";
 
 function ToolPill({
   status,
   detecting,
   required,
   upToDate,
+  updateAvailable,
 }: {
   status: ToolStatus | null;
   detecting: boolean;
   required: boolean;
   upToDate: boolean;
+  updateAvailable: boolean;
 }) {
   if (!status || detecting) {
     return (
       <Pill tone="queued" icon={<SpinnerIcon size="sm" spin />}>
         Checking…
+      </Pill>
+    );
+  }
+  if (status.found && updateAvailable) {
+    return (
+      <Pill tone="paused" icon={<DownloadIcon size="sm" />}>
+        Update available · {status.version}
       </Pill>
     );
   }
@@ -97,7 +106,15 @@ export function ToolSetting({
             {name} <span className="settings__label-note">· {required ? "required" : "optional"}</span>
           </span>
         }
-        labelAside={<ToolPill status={status} detecting={detecting} required={required} upToDate={upToDate} />}
+        labelAside={
+          <ToolPill
+            status={status}
+            detecting={detecting}
+            required={required}
+            upToDate={upToDate}
+            updateAvailable={hasUpdate(status, update)}
+          />
+        }
         value={value}
         placeholder={status?.path ?? `Empty: find ${name} on PATH`}
         disabled={installing}

@@ -179,6 +179,11 @@ export interface Settings {
   clipboardWatch: boolean;
   /** Resolve copied video-site links before the user clicks Add. */
   smartPrefetch: boolean;
+  /**
+   * More sites for Smart prefetch and the clipboard prompt, as host names ("example.com"
+   * also covers its subdomains). Used only while smartPrefetch is on.
+   */
+  prefetchSites: string[];
   /** Use the uploader's English title (YouTube) when the video has one. */
   englishTitles: boolean;
   /** Default of the "Save in a compatible format" checkbox in Add link. */

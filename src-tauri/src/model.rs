@@ -254,6 +254,10 @@ pub struct Settings {
     /// Resolve a copied video-site link before the user clicks Add.
     #[serde(default = "default_true")]
     pub smart_prefetch: bool,
+    /// More sites for Smart prefetch and the clipboard prompt, as host names
+    /// (`example.com` also covers its subdomains). The UI removes the scheme, path and `www.`.
+    #[serde(default)]
+    pub prefetch_sites: Vec<String>,
     /// Ask yt-dlp for the uploader's English title, when the video has one.
     #[serde(default)]
     pub english_titles: bool,
@@ -271,6 +275,7 @@ fn default_true() -> bool {
 impl Settings {
     pub const MAX_DOWNLOADS: std::ops::RangeInclusive<u32> = 1..=10;
     pub const CONNECTIONS: std::ops::RangeInclusive<u32> = 1..=16;
+    pub const MAX_PREFETCH_SITES: usize = 100;
 
     pub fn validate(&self) -> Result<(), String> {
         if self.download_folder.trim().is_empty() {
@@ -282,8 +287,35 @@ impl Settings {
         if !Self::CONNECTIONS.contains(&self.connections_per_file) {
             return Err("Connections per file must be from 1 to 16.".into());
         }
+        if self.prefetch_sites.len() > Self::MAX_PREFETCH_SITES {
+            return Err("The prefetch list can hold up to 100 sites.".into());
+        }
+        for (i, site) in self.prefetch_sites.iter().enumerate() {
+            if !is_site_name(site) {
+                return Err(format!(
+                    "\"{site}\" is not a site name. Enter a name like example.com."
+                ));
+            }
+            if self.prefetch_sites[..i].contains(site) {
+                return Err(format!("{site} is in the prefetch list twice."));
+            }
+        }
         Ok(())
     }
+}
+
+/// True for a lowercase host name with at least two labels, for example `example.com`.
+fn is_site_name(s: &str) -> bool {
+    let labels: Vec<&str> = s.split('.').collect();
+    s.len() <= 253
+        && labels.len() >= 2
+        && labels.iter().all(|l| {
+            (1..=63).contains(&l.len())
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -342,4 +374,34 @@ pub struct AppState {
     pub settings: Settings,
     /// None until the first tool detection ends.
     pub tools: Option<ToolsStatus>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_prefetch_sites() {
+        let mut settings = crate::store::default_settings("/tmp".into());
+        settings.prefetch_sites = vec!["dood.to".into(), "cdn-1.lulu.st".into()];
+        assert!(settings.validate().is_ok());
+        for bad in [
+            "dood",
+            "Dood.to",
+            "https://dood.to",
+            "dood.to/",
+            "-a.to",
+            "a..to",
+            "",
+        ] {
+            settings.prefetch_sites = vec![bad.into()];
+            assert!(settings.validate().is_err(), "{bad}");
+        }
+        settings.prefetch_sites = vec!["dood.to".into(), "dood.to".into()];
+        assert!(settings.validate().is_err());
+        settings.prefetch_sites = (0..=Settings::MAX_PREFETCH_SITES)
+            .map(|i| format!("s{i}.test"))
+            .collect();
+        assert!(settings.validate().is_err());
+    }
 }

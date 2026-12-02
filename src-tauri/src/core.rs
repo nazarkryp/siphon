@@ -563,15 +563,19 @@ impl Core {
     // ---- resolving and adding ----
 
     /// Starts resolving a copied link in the background, so the Add link dialog
-    /// opens without a wait. Only for video sites (some other links work only once)
-    /// and only when yt-dlp is found. A new copy stops the previous prefetch.
+    /// opens without a wait. Only for video sites and the sites in the user's
+    /// prefetch list (some other links work only once), and only when yt-dlp is found.
+    /// A new copy stops the previous prefetch.
     pub fn prefetch(self: &Arc<Self>, url: &str) {
         self.cancel_prefetch();
-        let enabled = {
+        let (enabled, listed) = {
             let s = self.lock();
-            s.settings.smart_prefetch && s.tools.yt_dlp.found
+            (
+                s.settings.smart_prefetch && s.tools.yt_dlp.found,
+                resolve::is_listed_site_page(url, &s.settings.prefetch_sites),
+            )
         };
-        if !enabled || !resolve::is_video_page(url) {
+        if !enabled || !(listed || resolve::is_video_page(url)) {
             return;
         }
         let core = Arc::clone(self);

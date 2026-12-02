@@ -20,6 +20,7 @@ pub fn default_settings(download_folder: PathBuf) -> Settings {
         yt_dlp_path: None,
         clipboard_watch: true,
         smart_prefetch: true,
+        prefetch_sites: Vec::new(),
         english_titles: false,
         compatible_format: true,
         theme: Theme::System,

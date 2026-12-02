@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ResolveResult, type Stream } from "../../api";
+import { api, type Download, type ResolveResult, type Stream } from "../../api";
+import { Banner } from "../../components/Banner";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { SelectField } from "../../components/SelectField";
@@ -7,8 +8,9 @@ import { TextField } from "../../components/TextField";
 import { AlertCircleIcon, DownloadIcon } from "../../components/icons";
 import { errorMessage } from "../../lib/errors";
 import { DefaultPlayer } from "../../lib/platform";
-import { formatBytes, formatSize } from "../../lib/format";
-import { useAppData, useStore } from "../../state/store";
+import { statusLabel } from "../../components/StatusPill";
+import { formatBytes, formatRelative, formatSize } from "../../lib/format";
+import { useAppData, useRunAction, useStore } from "../../state/store";
 import { NoStreamPanel, ResolveErrorPanel } from "./NoStreamPanel";
 import { ResolveSteps, scanLog } from "./ResolveSteps";
 import { StreamList, defaultQuality } from "./StreamList";
@@ -31,8 +33,44 @@ function orNull(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+/**
+ * The row in the list that has the same link: a done row first (the newest), else the newest
+ * other row. A row whose file is missing does not count: "Download again" opens this dialog for it.
+ */
+function earlierDownload(downloads: Download[], url: string): Download | null {
+  const same = downloads.filter((d) => d.sourceUrl === url && d.status !== "missing");
+  const time = (d: Download) => d.finishedAt ?? d.createdAt;
+  const newest = (rows: Download[]) =>
+    rows.reduce<Download | null>((best, d) => (best == null || time(d) > time(best) ? d : best), null);
+  return newest(same.filter((d) => d.status === "done")) ?? newest(same);
+}
+
+function EarlierDownloadNotice({ download }: { download: Download }) {
+  const runAction = useRunAction();
+  if (download.status !== "done") {
+    return (
+      <Banner tone="neutral">
+        This link is already in the list: {download.fileName} ({statusLabel(download.status)}).
+      </Banner>
+    );
+  }
+  return (
+    <Banner
+      tone="neutral"
+      actions={
+        <Button variant="link" onClick={() => void runAction(() => api.showInFolder(download.id))}>
+          Show in folder
+        </Button>
+      }
+    >
+      You already downloaded this link: {download.fileName} (
+      {formatRelative(download.finishedAt ?? download.createdAt, Date.now())}).
+    </Banner>
+  );
+}
+
 export function AddLinkDialog({ url, onClose, onAdded }: AddLinkDialogProps) {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const { settings, tools } = useAppData();
   const linkRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
@@ -164,6 +202,7 @@ export function AddLinkDialog({ url, onClose, onAdded }: AddLinkDialogProps) {
   }
 
   const resolving = phase.kind === "resolving";
+  const earlier = result ? earlierDownload(state.downloads, result.url) : null;
   const noStreams = result != null && streams.length === 0;
   const needsFfmpeg =
     stream != null &&
@@ -286,6 +325,8 @@ export function AddLinkDialog({ url, onClose, onAdded }: AddLinkDialogProps) {
         {(resolving || result) && (
           <ResolveSteps steps={result?.steps ?? null} nothingFound={noStreams} />
         )}
+
+        {earlier && <EarlierDownloadNotice download={earlier} />}
 
         {phase.kind === "failed" && <ResolveErrorPanel message={phase.message} />}
         {noStreams && <NoStreamPanel />}
