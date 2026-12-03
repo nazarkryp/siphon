@@ -59,10 +59,15 @@ If more than one stream or quality is found, you choose one. The best quality is
 **Add links**
 
 1. Paste one or more links (one link per line) and add them to the queue.
+   When the list already has the link, Add link says so after Fetch: "You already downloaded
+   this link" (with "Show in folder") or "This link is already in the list" (with its status).
+   You can still download it again. A row whose file is missing gives no notice.
 2. Clipboard watch (on/off). When you copy a link to a video page on a known video site, or to a
    file, Siphon asks you before it adds the link.
    Smart prefetch (on/off): Siphon finds the streams of a copied video-site link before you click
-   Add.
+   Add. A list of more sites (for example `dood.to`) extends both: Siphon then also asks about and
+   prefetches every link on these sites and their subdomains, except the home page. The list works
+   only while Smart prefetch is on.
 3. Set a Referer and a User-Agent for each link. Many HLS servers refuse a request without the
    Referer of the page.
 
@@ -96,6 +101,8 @@ If more than one stream or quality is found, you choose one. The best quality is
     - Use ffmpeg to join the segments into one MP4 file.
 15. Separate video and audio: when yt-dlp returns two streams, download both. Then ffmpeg merges
     them into one file.
+    When the video has several audio tracks (YouTube auto-translated dubs), use only the original
+    track. A file whose own audio is in another language gets the original audio instead.
 16. Retry with a wait time that increases after each failure, for each part and each segment.
     When the server accepts fewer connections than "connections per file", the parts that cannot connect wait for a free connection. They do not fail the download.
 
@@ -132,7 +139,7 @@ If more than one stream or quality is found, you choose one. The best quality is
     - connections per file
     - ffmpeg path and status
     - yt-dlp path and status
-    - clipboard watch on/off, smart prefetch on/off
+    - clipboard watch on/off, smart prefetch on/off, more sites to prefetch
     - English titles on/off
     - save videos in a compatible format on/off
     - install and update ffmpeg and yt-dlp
@@ -164,6 +171,7 @@ These screens are necessary for v1. The designer decides the layout and the visu
 2. **Add link**
    - the source link
    - the result of each step: direct file, HLS, yt-dlp, page scan
+   - a notice when the list already has the link (see feature 1)
    - the list of streams and qualities to choose from
    - file name, folder, Referer and User-Agent
    - subtitle track and "save in a compatible format"

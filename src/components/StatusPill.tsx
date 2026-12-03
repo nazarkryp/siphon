@@ -46,6 +46,11 @@ const STATUS_PILLS: Record<DownloadStatus, { tone: PillTone; label: string; icon
   needsFfmpeg: { tone: "needs-ffmpeg", label: "Needs ffmpeg", icon: <LockIcon size="sm" /> },
 };
 
+/** The status word of a pill, for a sentence. */
+export function statusLabel(status: DownloadStatus): string {
+  return STATUS_PILLS[status].label;
+}
+
 export function StatusPill({ status }: { status: DownloadStatus }) {
   const pill = STATUS_PILLS[status];
   return (
