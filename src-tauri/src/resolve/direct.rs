@@ -102,7 +102,7 @@ pub fn classify(
             plays_everywhere: true,
             unsupported_format: None,
         }],
-        suggested_file_name: name,
+        suggested_file_name: name.clone(),
         subtitles: Vec::new(),
     };
     let choice = Choice {
@@ -123,6 +123,9 @@ pub fn classify(
         },
         quality_label: None,
         output_ext: None,
+        file_ext: Some(util::split_ext(&name).1)
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| ext[1..].to_string()),
         subtitles: Vec::new(),
         convert: None,
     };

@@ -387,6 +387,7 @@ fn from_info(info: Info, input_url: &str) -> Outcome {
             },
             quality_label: Some(label),
             output_ext: Some(container.into()),
+            file_ext: None,
             subtitles: if matches!(container, "mp4" | "webm" | "mkv") {
                 subtitle_choices.clone()
             } else {
@@ -440,6 +441,7 @@ fn from_info(info: Info, input_url: &str) -> Outcome {
             },
             quality_label: Some("Audio only".into()),
             output_ext: Some(ext),
+            file_ext: None,
             subtitles: Vec::new(),
             convert: None,
         });

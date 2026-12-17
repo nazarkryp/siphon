@@ -47,7 +47,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       events.onDownloadUpdated((download) => dispatch({ type: "downloadUpserted", download })),
       events.onDownloadRemoved((id) => dispatch({ type: "downloadRemoved", id })),
       events.onToolsChanged((tools) => dispatch({ type: "toolsChanged", tools })),
-      events.onClipboardLink((url) => dispatch({ type: "clipboardLinkChanged", url })),
       events.onToolInstallProgress((progress) => dispatch({ type: "installProgressed", progress })),
     ].map((subscription) =>
       subscription.catch((error: unknown) => {

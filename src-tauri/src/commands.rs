@@ -9,8 +9,8 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::core::{Core, free_space as disk_free_space};
 use crate::model::{
-    AddLinksResult, AddRequest, AppState, Download, ResolveResult, Settings, ToolUpdates,
-    ToolsStatus,
+    AddLinksResult, AddRequest, AppState, ClipboardPrompt, Download, ResolveResult, Settings,
+    ToolUpdates, ToolsStatus,
 };
 use crate::tools_install::ToolId;
 
@@ -35,6 +35,21 @@ pub async fn resolve_link(
 #[tauri::command]
 pub fn cancel_prefetch(core: Core_<'_>) {
     core.cancel_prefetch();
+}
+
+#[tauri::command]
+pub fn get_clipboard_prompt(core: Core_<'_>) -> ClipboardPrompt {
+    core.clipboard_prompt()
+}
+
+#[tauri::command]
+pub fn close_clipboard_prompt(core: Core_<'_>) -> CmdResult<()> {
+    core.close_clipboard_prompt()
+}
+
+#[tauri::command]
+pub fn add_clipboard_link(core: Core_<'_>, url: String) -> CmdResult<()> {
+    core.add_clipboard_link(&url)
 }
 
 #[tauri::command]

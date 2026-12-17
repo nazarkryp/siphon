@@ -92,6 +92,9 @@ The code is the source of truth. This file gives the rules that the code does no
   shows its title in the body. So every dialog footer has a Cancel or Close button.
 - `Dialog lightDismiss` closes the dialog on a click outside it, as Cancel does. Settings uses it.
   Do not use it on a dialog where a stray click loses typed input (Add link).
+- The clipboard prompt is its own window, 420 × 146 px, 16 px from the bottom-right corner of the
+  screen's work area (`clipboard.rs`). The card fills the window, and the system frame draws the
+  border and the shadow. It has no window bar. A taller card needs a new window height.
 - The primary button is the last button in a dialog footer. A secondary text (size, free space)
   goes on the left side of the footer.
 

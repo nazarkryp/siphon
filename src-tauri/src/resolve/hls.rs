@@ -71,6 +71,7 @@ pub async fn resolve(
             },
             quality_label: None,
             output_ext: Some("mp4".into()),
+            file_ext: None,
             subtitles: Vec::new(),
             convert: None,
         };
@@ -204,6 +205,7 @@ async fn from_master(
             },
             quality_label: Some(label),
             output_ext: Some("mp4".into()),
+            file_ext: None,
             subtitles: Vec::new(),
             convert: convert.map(|(c, _)| c),
         });

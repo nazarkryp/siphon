@@ -4,6 +4,7 @@ import type {
   AddLinksResult,
   AddRequest,
   AppState,
+  ClipboardPrompt,
   Download,
   ResolveResult,
   Settings,
@@ -21,6 +22,12 @@ export const api = {
   resolveLink: (url: string, referer: string | null, userAgent: string | null) =>
     invoke<ResolveResult>("resolve_link", { url, referer, userAgent }),
   cancelPrefetch: () => invoke<void>("cancel_prefetch"),
+  /** The link and theme of the clipboard prompt window. */
+  getClipboardPrompt: () => invoke<ClipboardPrompt>("get_clipboard_prompt"),
+  /** Closes the clipboard prompt window. A running prefetch continues. */
+  closeClipboardPrompt: () => invoke<void>("close_clipboard_prompt"),
+  /** Closes the clipboard prompt window and opens Add link in the main window. */
+  addClipboardLink: (url: string) => invoke<void>("add_clipboard_link", { url }),
   addDownload: (request: AddRequest) => invoke<Download>("add_download", { request }),
   addLinks: (urls: string[]) => invoke<AddLinksResult>("add_links", { urls }),
   pause: (id: string) => invoke<void>("pause_download", { id }),
@@ -55,8 +62,12 @@ export const events = {
     listen<{ id: string }>("download-removed", (e) => cb(e.payload.id)),
   onToolsChanged: (cb: (t: ToolsStatus) => void): Promise<UnlistenFn> =>
     listen<ToolsStatus>("tools-changed", (e) => cb(e.payload)),
+  /** To the clipboard prompt window: a new link was copied while it is open. */
   onClipboardLink: (cb: (url: string) => void): Promise<UnlistenFn> =>
     listen<{ url: string }>("clipboard-link", (e) => cb(e.payload.url)),
+  /** To the main window: the user clicked Add in the clipboard prompt window. */
+  onClipboardAdd: (cb: (url: string) => void): Promise<UnlistenFn> =>
+    listen<{ url: string }>("clipboard-add", (e) => cb(e.payload.url)),
   onToolInstallProgress: (cb: (p: ToolInstallProgress) => void): Promise<UnlistenFn> =>
     listen<ToolInstallProgress>("tool-install-progress", (e) => cb(e.payload)),
 };

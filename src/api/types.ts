@@ -234,3 +234,10 @@ export interface AppState {
   /** Null until the first tool detection ends. */
   tools: ToolsStatus | null;
 }
+
+/** What the corner window for a copied link shows. */
+export interface ClipboardPrompt {
+  /** Null after the window was closed. */
+  url: string | null;
+  theme: Theme;
+}

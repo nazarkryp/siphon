@@ -27,6 +27,9 @@ pub struct Choice {
     pub quality_label: Option<String>,
     /// Extension of the file that this choice produces, without the dot.
     pub output_ext: Option<String>,
+    /// Extension of the suggested file name, without the dot, for a choice without
+    /// `output_ext`. `add_download` adds it to a name that the user typed without one.
+    pub file_ext: Option<String>,
     /// The stream's subtitle tracks by `SubtitleTrack` id, in the format that suits this
     /// choice's container. Empty when the choice cannot take subtitles (audio only).
     pub subtitles: Vec<(String, SubtitleSource)>,

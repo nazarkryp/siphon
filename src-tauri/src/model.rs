@@ -376,6 +376,15 @@ pub struct AppState {
     pub tools: Option<ToolsStatus>,
 }
 
+/// What the corner window for a copied link shows.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardPrompt {
+    /// None after the window was closed.
+    pub url: Option<String>,
+    pub theme: Theme,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

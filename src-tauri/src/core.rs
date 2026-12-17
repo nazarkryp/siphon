@@ -8,21 +8,21 @@ use std::time::{Duration, Instant};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use reqwest::Client;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{self, PartSink};
 use crate::job::{MediaSource, PartState, SourceKind, StoredDownload, SubtitleSource};
 use crate::model::{
-    AddLinksResult, AddRequest, AppState, CompatibleCopy, CopyState, Download, DownloadError,
-    DownloadStatus, FailedLink, ProgressDetail, ResolveResult, ResolveStepState, Settings, Theme,
-    ToolUpdate, ToolUpdates, ToolsStatus,
+    AddLinksResult, AddRequest, AppState, ClipboardPrompt, CompatibleCopy, CopyState, Download,
+    DownloadError, DownloadStatus, FailedLink, ProgressDetail, ResolveResult, ResolveStepState,
+    Settings, Theme, ToolUpdate, ToolUpdates, ToolsStatus,
 };
 use crate::net::{self, DlError};
 use crate::resolve::{self, Choice};
 use crate::tools_install::{self, ToolId};
-use crate::{store, tools, util};
+use crate::{clipboard, store, tools, util};
 
 const RESOLVE_TTL: Duration = Duration::from_secs(60 * 60);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
@@ -141,6 +141,8 @@ pub struct Core {
     state: Mutex<State>,
     resolves: Mutex<HashMap<String, CachedResolve>>,
     prefetch: Mutex<Option<Prefetch>>,
+    /// The link that the corner window shows. None while the window is closed.
+    clipboard_link: Mutex<Option<String>>,
     installing: Mutex<HashSet<ToolId>>,
     /// False until the first detection ends. Until then `tools` shows nothing as found.
     tools_detected: watch::Sender<bool>,
@@ -150,6 +152,21 @@ type CmdResult<T> = Result<T, String>;
 
 pub fn final_path(view: &Download) -> PathBuf {
     Path::new(&view.folder).join(&view.file_name)
+}
+
+/// The file name of a new download from the name the user typed. `output_ext` replaces the
+/// typed extension. Without it, a name with no extension gets `file_ext`, the extension of the
+/// suggested name.
+fn download_file_name(typed: &str, output_ext: Option<&str>, file_ext: Option<&str>) -> String {
+    let name = util::sanitize_file_name(typed);
+    let ext = util::split_ext(&name).1;
+    match (output_ext, file_ext) {
+        (Some(out), _) if !ext.eq_ignore_ascii_case(&format!(".{out}")) => {
+            util::with_extension(&name, out)
+        }
+        (None, Some(original)) if ext.is_empty() => format!("{name}.{original}"),
+        _ => name,
+    }
 }
 
 /// The new status of a finished download after a disk check: `Missing` when its file is gone,
@@ -407,6 +424,7 @@ impl Core {
             }),
             resolves: Mutex::new(HashMap::new()),
             prefetch: Mutex::new(None),
+            clipboard_link: Mutex::new(None),
             installing: Mutex::new(HashSet::new()),
             tools_detected: watch::Sender::new(false),
         })
@@ -603,6 +621,67 @@ impl Core {
         self.prefetch.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    // ---- clipboard prompt ----
+
+    /// Asks the user about a copied link in the corner window.
+    pub fn show_clipboard_prompt(&self, url: &str) {
+        *self.clipboard_slot() = Some(url.to_string());
+        if let Err(e) = clipboard::show_prompt(&self.app, url, self.is_dark()) {
+            eprintln!("siphon: could not show the clipboard prompt: {e}");
+        }
+    }
+
+    pub fn clipboard_prompt(&self) -> ClipboardPrompt {
+        let url = self.clipboard_slot().clone();
+        ClipboardPrompt {
+            url,
+            theme: self.lock().settings.theme,
+        }
+    }
+
+    /// Closes the corner window. A running prefetch continues.
+    pub fn close_clipboard_prompt(&self) -> CmdResult<()> {
+        *self.clipboard_slot() = None;
+        clipboard::close_prompt(&self.app)
+            .map_err(|e| format!("Siphon could not close the prompt: {e}."))
+    }
+
+    /// Closes the corner window and opens Add link for the copied link in the main window.
+    pub fn add_clipboard_link(&self, url: &str) -> CmdResult<()> {
+        self.close_clipboard_prompt()?;
+        let main = self
+            .app
+            .get_webview_window("main")
+            .ok_or("The Siphon window is closed.")?;
+        // A minimized or hidden window must come back before it can take the focus.
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+        self.app
+            .emit_to("main", "clipboard-add", serde_json::json!({ "url": url }))
+            .map_err(|e| format!("Siphon could not open Add link: {e}."))
+    }
+
+    fn clipboard_slot(&self) -> MutexGuard<'_, Option<String>> {
+        self.clipboard_link
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// True when the UI shows the dark theme: the saved theme, or the theme of the system.
+    fn is_dark(&self) -> bool {
+        let theme = self.lock().settings.theme;
+        match theme {
+            Theme::Dark => true,
+            Theme::Light => false,
+            Theme::System => self
+                .app
+                .get_webview_window("main")
+                .and_then(|w| w.theme().ok())
+                .is_some_and(|t| t == tauri::Theme::Dark),
+        }
+    }
+
     pub async fn resolve_link(
         &self,
         url: &str,
@@ -709,14 +788,11 @@ impl Core {
         if folder.is_empty() {
             return Err("Choose a folder.".into());
         }
-        let mut name = util::sanitize_file_name(&req.file_name);
-        if let Some(ext) = &choice.output_ext
-            && !util::split_ext(&name)
-                .1
-                .eq_ignore_ascii_case(&format!(".{ext}"))
-        {
-            name = util::with_extension(&name, ext);
-        }
+        let name = download_file_name(
+            &req.file_name,
+            choice.output_ext.as_deref(),
+            choice.file_ext.as_deref(),
+        );
 
         let view = {
             let mut s = self.lock();
@@ -1848,6 +1924,34 @@ pub fn free_space(folder: &Path) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_file_name_keeps_an_extension() {
+        // A direct file: a name without an extension gets the suggested one.
+        assert_eq!(
+            download_file_name("report", None, Some("pdf")),
+            "report.pdf"
+        );
+        assert_eq!(
+            download_file_name(" report. ", None, Some("pdf")),
+            "report.pdf"
+        );
+        assert_eq!(
+            download_file_name("report.txt", None, Some("pdf")),
+            "report.txt"
+        );
+        assert_eq!(download_file_name("report", None, None), "report");
+        // A merged or converted file always gets its output extension.
+        assert_eq!(download_file_name("clip", Some("mp4"), None), "clip.mp4");
+        assert_eq!(
+            download_file_name("clip.webm", Some("mp4"), None),
+            "clip.mp4"
+        );
+        assert_eq!(
+            download_file_name("clip.MP4", Some("mp4"), None),
+            "clip.MP4"
+        );
+    }
 
     #[test]
     fn file_status_follows_the_disk() {

@@ -1,13 +1,24 @@
-//! Clipboard watch: tells the UI when the user copies a link.
+//! Clipboard watch: asks the user about a copied link in a small window in the corner of
+//! the screen.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use tauri::Emitter;
+use tauri::window::Color;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::core::Core;
 use crate::{resolve, util};
+
+/// The label of the corner window. `main.tsx` renders the prompt for this label, and
+/// `capabilities/default.json` lists it.
+pub const PROMPT_WINDOW: &str = "clipboard-prompt";
+/// The size of the corner window in logical pixels. The card in `ClipboardPrompt.tsx` fills it.
+const PROMPT_WIDTH: f64 = 420.0;
+const PROMPT_HEIGHT: f64 = 146.0;
+/// The space between the corner window and the edges of the work area, in logical pixels.
+const PROMPT_MARGIN: f64 = 16.0;
 
 pub fn start_watcher(core: Arc<Core>) {
     tauri::async_runtime::spawn(async move {
@@ -33,13 +44,76 @@ pub fn start_watcher(core: Arc<Core>) {
             if let Some(url) = text.as_deref().and_then(|t| link_in(t, sites))
                 && !core.has_source(&url)
             {
-                let _ = core
-                    .app()
-                    .emit("clipboard-link", serde_json::json!({ "url": url }));
+                core.show_clipboard_prompt(&url);
                 core.prefetch(&url);
             }
         }
     });
+}
+
+/// Shows the corner window for a copied link, or gives the new link to the open window.
+/// The window shows without focus, so the user can continue to type in the other app.
+/// Call it from an async task: on Windows, a window that is made in a sync command can
+/// lock the app.
+pub fn show_prompt(app: &AppHandle, url: &str, dark: bool) -> tauri::Result<()> {
+    if app.get_webview_window(PROMPT_WINDOW).is_some() {
+        return app.emit_to(
+            PROMPT_WINDOW,
+            "clipboard-link",
+            serde_json::json!({ "url": url }),
+        );
+    }
+    // The page needs some time to load. Until then the window shows this color, the
+    // `--color-surface` of tokens.css, so a dark window does not flash white.
+    let background = if dark {
+        Color(0x20, 0x1f, 0x1e, 0xff)
+    } else {
+        Color(0xff, 0xff, 0xff, 0xff)
+    };
+    let mut builder =
+        tauri::WebviewWindowBuilder::new(app, PROMPT_WINDOW, WebviewUrl::App("index.html".into()))
+            .title("Siphon")
+            .inner_size(PROMPT_WIDTH, PROMPT_HEIGHT)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            // A window that is made without focus shows without focus. A later `show()`
+            // takes the focus, so Siphon makes the window again for each prompt.
+            .focused(false)
+            .background_color(background);
+    if let Some(monitor) = app.primary_monitor()? {
+        let area = monitor.work_area();
+        let (x, y) = corner_position(area.position, area.size, monitor.scale_factor());
+        builder = builder.position(x, y);
+    }
+    builder.build()?;
+    Ok(())
+}
+
+/// Closes the corner window. Nothing happens when it is not open.
+pub fn close_prompt(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(PROMPT_WINDOW) {
+        Some(window) => window.destroy(),
+        None => Ok(()),
+    }
+}
+
+/// The logical position of the corner window in the bottom-right corner of a monitor's
+/// work area (the screen without the taskbar or the Dock). `position` and `size` are physical.
+fn corner_position(
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> (f64, f64) {
+    let right = f64::from(position.x) + f64::from(size.width);
+    let bottom = f64::from(position.y) + f64::from(size.height);
+    (
+        right / scale - PROMPT_WIDTH - PROMPT_MARGIN,
+        bottom / scale - PROMPT_HEIGHT - PROMPT_MARGIN,
+    )
 }
 
 /// File extensions that make a copied link on any site worth a prompt: video and
@@ -104,6 +178,24 @@ mod tests {
         ] {
             assert!(link_in(url, &[]).is_none(), "{url}");
         }
+    }
+
+    #[test]
+    fn places_the_prompt_in_the_bottom_right_corner() {
+        // 1920 × 1080 at 150 %, with a 72 px taskbar at the bottom.
+        let (x, y) = corner_position(
+            PhysicalPosition::new(0, 0),
+            PhysicalSize::new(1920, 1008),
+            1.5,
+        );
+        assert_eq!((x, y), (1280.0 - 420.0 - 16.0, 672.0 - 146.0 - 16.0));
+        // A work area that does not start at 0 (a taskbar on the left).
+        let (x, _) = corner_position(
+            PhysicalPosition::new(100, 0),
+            PhysicalSize::new(1820, 1080),
+            1.0,
+        );
+        assert_eq!(x, 1920.0 - 420.0 - 16.0);
     }
 
     #[test]

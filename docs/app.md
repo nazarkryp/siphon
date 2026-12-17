@@ -63,7 +63,10 @@ If more than one stream or quality is found, you choose one. The best quality is
    this link" (with "Show in folder") or "This link is already in the list" (with its status).
    You can still download it again. A row whose file is missing gives no notice.
 2. Clipboard watch (on/off). When you copy a link to a video page on a known video site, or to a
-   file, Siphon asks you before it adds the link.
+   file, Siphon asks you before it adds the link. It asks in a small window in the bottom-right
+   corner of the screen, above other apps, also when Siphon is in the background. The window does
+   not take the focus. "Add" opens Add link in Siphon. The window closes after 20 seconds, but not
+   while the mouse is on it.
    Smart prefetch (on/off): Siphon finds the streams of a copied video-site link before you click
    Add. A list of more sites (for example `dood.to`) extends both: Siphon then also asks about and
    prefetches every link on these sites and their subdomains, except the home page. The list works
@@ -173,11 +176,13 @@ These screens are necessary for v1. The designer decides the layout and the visu
    - the result of each step: direct file, HLS, yt-dlp, page scan
    - a notice when the list already has the link (see feature 1)
    - the list of streams and qualities to choose from
-   - file name, folder, Referer and User-Agent
+   - file name, folder, Referer and User-Agent. A file name without an extension gets the
+     extension of the suggested name.
    - subtitle track and "save in a compatible format"
    - estimated size, "Cancel" and "Download"
 3. **Settings** (see feature 24)
-4. **Clipboard prompt.** A small message that shows the copied link, with "Add" and "Ignore".
+4. **Clipboard prompt.** A small window in the bottom-right corner of the screen that shows the
+   copied link, with "Add" and "Ignore".
 
 ### States to design
 

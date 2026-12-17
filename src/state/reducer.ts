@@ -41,7 +41,6 @@ export interface StoreState {
   /** Ids of the selected queue rows. */
   selected: Record<string, true>;
   filter: Filter;
-  clipboardUrl: string | null;
   ytDlpBannerDismissed: boolean;
   notices: Notice[];
   installs: Partial<Record<ToolId, InstallState>>;
@@ -68,7 +67,6 @@ export type Action =
   | { type: "selectionToggled"; id: string }
   | { type: "selectionSet"; ids: string[] }
   | { type: "selectionCleared" }
-  | { type: "clipboardLinkChanged"; url: string | null }
   | { type: "ytDlpBannerDismissed" }
   | { type: "noticeAdded"; notice: Notice }
   | { type: "noticeDismissed"; id: number }
@@ -88,7 +86,6 @@ export const initialState: StoreState = {
   expanded: {},
   selected: {},
   filter: "all",
-  clipboardUrl: null,
   ytDlpBannerDismissed: false,
   notices: [],
   installs: {},
@@ -171,8 +168,6 @@ export function reducer(state: StoreState, action: Action): StoreState {
       return { ...state, selected: Object.fromEntries(action.ids.map((id) => [id, true as const])) };
     case "selectionCleared":
       return { ...state, selected: {} };
-    case "clipboardLinkChanged":
-      return { ...state, clipboardUrl: action.url };
     case "ytDlpBannerDismissed":
       return { ...state, ytDlpBannerDismissed: true };
     case "noticeAdded":

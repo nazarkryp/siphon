@@ -1,14 +1,12 @@
+/* The card fills its own window in the corner of the screen (clipboard.rs sets the size).
+   The window frame of the system draws the border and the shadow. */
 .clipboard-prompt {
-  position: fixed;
-  z-index: 25;
-  right: var(--space-7);
-  bottom: calc(var(--status-line-height) + var(--space-7));
-  width: min(420px, calc(100vw - 2 * var(--space-7)));
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: var(--space-6);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-deep);
 }
 
 .clipboard-prompt__content {
@@ -53,9 +51,17 @@
   color: var(--color-text-secondary);
 }
 
+.clipboard-prompt__error {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--status-failed-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .clipboard-prompt__actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-4);
-  margin-top: 14px;
 }

@@ -48,18 +48,31 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // A finished file can be moved or deleted while Siphon is in the background.
-            if let WindowEvent::Focused(true) = event
-                && let Some(core) = window.try_state::<Arc<core::Core>>()
-            {
-                let core = core.inner().clone();
-                tauri::async_runtime::spawn_blocking(move || core.check_files());
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                // A finished file can be moved or deleted while Siphon is in the background.
+                WindowEvent::Focused(true) => {
+                    if let Some(core) = window.try_state::<Arc<core::Core>>() {
+                        let core = core.inner().clone();
+                        tauri::async_runtime::spawn_blocking(move || core.check_files());
+                    }
+                }
+                // Siphon ends with its main window. An open corner window would keep it running.
+                WindowEvent::Destroyed => {
+                    let _ = clipboard::close_prompt(window.app_handle());
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             commands::resolve_link,
             commands::cancel_prefetch,
+            commands::get_clipboard_prompt,
+            commands::close_clipboard_prompt,
+            commands::add_clipboard_link,
             commands::add_download,
             commands::add_links,
             commands::pause_download,

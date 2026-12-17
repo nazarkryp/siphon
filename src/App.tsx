@@ -1,18 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { events } from "./api";
 import { Button } from "./components/Button";
 import { Notices } from "./components/Notices";
 import { WindowBar } from "./components/WindowBar";
 import { AlertCircleIcon, SpinnerIcon } from "./components/icons";
 import { AddLinkDialog } from "./features/add-link/AddLinkDialog";
-import { ClipboardPrompt } from "./features/clipboard/ClipboardPrompt";
 import { OptionsDialog } from "./features/queue/OptionsDialog";
 import { QueueScreen } from "./features/queue/QueueScreen";
 import { RemoveDialog } from "./features/queue/RemoveDialog";
 import { SettingsDialog } from "./features/settings/SettingsDialog";
+import { errorMessage } from "./lib/errors";
 import { isMac } from "./lib/platform";
 import { useTheme } from "./lib/theme";
 import { DialogExitContext, DialogsContext, type DialogRequest } from "./state/dialogs";
-import { StoreProvider, useStore } from "./state/store";
+import { StoreProvider, useNotify, useStore } from "./state/store";
 import "./app.css";
 
 function ActiveDialog({ request, onClose }: { request: DialogRequest; onClose: () => void }) {
@@ -51,6 +52,7 @@ function dialogKey(request: DialogRequest): number {
 
 function LoadGate() {
   const { state, reload } = useStore();
+  const notify = useNotify();
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   // A closing dialog stays mounted until its exit animation ends.
   const [closing, setClosing] = useState(false);
@@ -65,6 +67,17 @@ function LoadGate() {
   );
   const exit = useMemo(() => ({ closing, onExited: () => setDialog(null) }), [closing]);
   useTheme(state.settings?.theme ?? "system");
+
+  // Add in the clipboard prompt window (in the corner of the screen) opens Add link here.
+  useEffect(() => {
+    const subscription = events
+      .onClipboardAdd((url) => dialogs.open({ type: "addLink", url }))
+      .catch((error: unknown) => {
+        notify("error", `Siphon cannot open copied links: ${errorMessage(error)}`);
+        return null;
+      });
+    return () => void subscription.then((unlisten) => unlisten?.());
+  }, [dialogs, notify]);
 
   if (state.load.status === "loading" && !state.settings) {
     return (
@@ -97,7 +110,6 @@ function LoadGate() {
   return (
     <DialogsContext.Provider value={dialogs}>
       <QueueScreen />
-      <ClipboardPrompt />
       {dialog && (
         <DialogExitContext.Provider value={exit}>
           <ActiveDialog key={dialogKey(dialog)} request={dialog} onClose={() => setClosing(true)} />
