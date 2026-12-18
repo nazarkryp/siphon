@@ -12,6 +12,7 @@ import { defaultPlayer } from "../../lib/platform";
 import { applyTheme } from "../../lib/theme";
 import type { SettingsFocus } from "../../state/dialogs";
 import { useAppData, useStore } from "../../state/store";
+import { AppUpdateStatus } from "../app-update/AppUpdateStatus";
 import { useToolUpdates } from "../tools/useToolUpdates";
 import { addSite, PrefetchSites } from "./PrefetchSites";
 import { ToolSetting } from "./ToolSetting";
@@ -46,11 +47,14 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
     compatibleHint: useId(),
     theme: useId(),
     themeHint: useId(),
+    appUpdates: useId(),
+    appUpdatesHint: useId(),
   };
   const folderRef = useRef<HTMLInputElement>(null);
   const ffmpegRef = useRef<HTMLInputElement>(null);
   const ytDlpRef = useRef<HTMLInputElement>(null);
-  const focusRefs = { folder: folderRef, ffmpeg: ffmpegRef, ytDlp: ytDlpRef };
+  const updatesRef = useRef<HTMLButtonElement>(null);
+  const focusRefs = { folder: folderRef, ffmpeg: ffmpegRef, ytDlp: ytDlpRef, updates: updatesRef };
 
   const [draft, setDraft] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
@@ -364,6 +368,31 @@ export function SettingsDialog({ focus, onClose }: SettingsDialogProps) {
             onAdd={() => void addPendingSite()}
             onRemove={(site) => update({ prefetchSites: draft.prefetchSites.filter((s) => s !== site) })}
           />
+        </section>
+
+        <section className="settings__section">
+          <h3 className="settings__heading">Updates</h3>
+          <AppUpdateStatus buttonRef={updatesRef} />
+          <div className="settings__item">
+            <div className="settings__text">
+              <div className="settings__label" id={ids.appUpdates}>
+                Check for updates at start
+              </div>
+              <div className="field-hint" id={ids.appUpdatesHint}>
+                Siphon asks the update server once when it starts. It installs an update only when you
+                click Install.
+              </div>
+            </div>
+            <span className="settings__switch-state" aria-hidden="true">
+              {draft.checkAppUpdates ? "On" : "Off"}
+            </span>
+            <Switch
+              checked={draft.checkAppUpdates}
+              onChange={(checkAppUpdates) => update({ checkAppUpdates })}
+              labelledBy={ids.appUpdates}
+              describedBy={ids.appUpdatesHint}
+            />
+          </div>
         </section>
 
         <section className="settings__section">

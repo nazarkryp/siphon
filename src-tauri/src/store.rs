@@ -24,6 +24,7 @@ pub fn default_settings(download_folder: PathBuf) -> Settings {
         english_titles: false,
         compatible_format: true,
         theme: Theme::System,
+        check_app_updates: true,
     }
 }
 

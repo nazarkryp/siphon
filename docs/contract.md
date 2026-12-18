@@ -27,7 +27,12 @@ Known gap: there is no command to open a web URL or the download folder.
 - `clipboard-link`: `{url}`, to the clipboard prompt window
 - `clipboard-add`: `{url}`, to the main window
 - `tool-install-progress`
+- `app-update-progress`: `{downloaded, total}` in bytes, at most once per percent
 
 ## Permissions
 
-A JavaScript call to a window API needs its permission in `src-tauri/capabilities/default.json`. Rust-side plugin calls (dialog, opener, clipboard) need no permission.
+A JavaScript call to a window API needs its permission in `src-tauri/capabilities/default.json`. Rust-side plugin calls (dialog, opener, clipboard, updater) need no permission.
+
+## App updates
+
+`check_app_update` returns `AppUpdate | null` and keeps the found update in `Core`. `install_app_update` installs that update and restarts the app, so its promise settles only when a step fails. The feed URL and the public key are in `tauri.conf.json` (`plugins.updater`). How to publish a release: `docs/release.md`.

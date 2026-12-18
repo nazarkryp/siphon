@@ -146,14 +146,24 @@ If more than one stream or quality is found, you choose one. The best quality is
     - English titles on/off
     - save videos in a compatible format on/off
     - install and update ffmpeg and yt-dlp
+    - Siphon version, "Check for updates" and "check for updates at start" on/off (see feature 25)
     - theme: system, light or dark
+25. App updates. Siphon gets new versions from its App Center update server
+    (`app.nkryp.dev`). At start (setting on by default) and on "Check for updates" in Settings,
+    Siphon asks the server for a newer release. When one exists, a banner above the list shows the
+    version with "What’s new" (Settings, with the release notes) and "Install and restart".
+    Siphon installs an update only after this click. It downloads the update, checks its signature,
+    stops the running downloads, installs the update and restarts. The stopped downloads wait in
+    the queue and continue after the restart. A failed check at start shows only in Settings.
+    Releases for macOS (Apple Silicon) and Windows (x64): see `docs/release.md`.
 
 ### Later
 
 - Speed limit
 - Cookies from a `cookies.txt` file or from a browser, for pages that need a login
 - Browser extension ("send to Siphon")
-- Auto-update
+- Beta channel for app updates
+- App updates for Intel Macs and Linux
 
 ### Not in scope
 
@@ -180,7 +190,7 @@ These screens are necessary for v1. The designer decides the layout and the visu
      extension of the suggested name.
    - subtitle track and "save in a compatible format"
    - estimated size, "Cancel" and "Download"
-3. **Settings** (see feature 24)
+3. **Settings** (see features 24 and 25)
 4. **Clipboard prompt.** A small window in the bottom-right corner of the screen that shows the
    copied link, with "Add" and "Ignore".
 
@@ -191,6 +201,7 @@ These screens are necessary for v1. The designer decides the layout and the visu
   missing, failed, needs ffmpeg
 - ffmpeg not found. Downloads that need ffmpeg cannot start.
 - yt-dlp not found. Siphon works, but sites that need yt-dlp fail.
+- A newer Siphon version: the banner, the download progress, a failed install
 - No stream found on a page
 - Many streams found on a page
 

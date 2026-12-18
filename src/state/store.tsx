@@ -48,6 +48,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       events.onDownloadRemoved((id) => dispatch({ type: "downloadRemoved", id })),
       events.onToolsChanged((tools) => dispatch({ type: "toolsChanged", tools })),
       events.onToolInstallProgress((progress) => dispatch({ type: "installProgressed", progress })),
+      events.onAppUpdateProgress((progress) => dispatch({ type: "appUpdateProgressed", progress })),
     ].map((subscription) =>
       subscription.catch((error: unknown) => {
         const message = `Siphon cannot receive download updates: ${errorMessage(error)}`;

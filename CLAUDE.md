@@ -18,6 +18,7 @@ Before you change an area, read its doc.
 | **Pipeline**: `docs/pipeline.md` | how a download is added, scheduled, run, resumed, stopped or saved |
 | **Tools**: `docs/tools.md` | ffmpeg steps, the compatible format, the output check, or the tool installer |
 | **Clipboard**: `docs/clipboard.md` | the clipboard watch, its prompt window, or smart prefetch |
+| **Release**: `docs/release.md` | app updates, the signing key, or the release and publish scripts |
 
 ## Rust rules for every change
 

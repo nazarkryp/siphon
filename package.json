@@ -1,7 +1,7 @@
 {
   "name": "siphon",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "install:mac": "sh scripts/install-mac.sh",
+    "release:mac": "bash scripts/release-mac.sh",
+    "release:win": "pwsh -NoProfile -File scripts/release-win.ps1",
     "site:build": "tailwindcss -i site/tailwind.css -o site/site.css --minify",
     "site:dev": "tailwindcss -i site/tailwind.css -o site/site.css --watch"
   },

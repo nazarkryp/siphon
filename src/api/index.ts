@@ -4,6 +4,8 @@ import type {
   AddLinksResult,
   AddRequest,
   AppState,
+  AppUpdate,
+  AppUpdateProgress,
   ClipboardPrompt,
   Download,
   ResolveResult,
@@ -48,6 +50,13 @@ export const api = {
   checkToolUpdates: () => invoke<ToolUpdates>("check_tool_updates"),
   /** Downloads the latest build, checks its SHA-256, saves its path in Settings. */
   installTool: (tool: ToolId) => invoke<ToolsStatus>("install_tool", { tool }),
+  /** Asks the update server for a newer Siphon. Null when this version is the newest. */
+  checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
+  /**
+   * Downloads, verifies and installs the update from the last check, then restarts Siphon.
+   * Settles only when a step fails.
+   */
+  installAppUpdate: () => invoke<void>("install_app_update"),
   pickFolder: (start: string | null) => invoke<string | null>("pick_folder", { start }),
   freeSpace: (folder: string) => invoke<number | null>("free_space", { folder }),
   openFile: (id: string) => invoke<void>("open_file", { id }),
@@ -70,4 +79,6 @@ export const events = {
     listen<{ url: string }>("clipboard-add", (e) => cb(e.payload.url)),
   onToolInstallProgress: (cb: (p: ToolInstallProgress) => void): Promise<UnlistenFn> =>
     listen<ToolInstallProgress>("tool-install-progress", (e) => cb(e.payload)),
+  onAppUpdateProgress: (cb: (p: AppUpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<AppUpdateProgress>("app-update-progress", (e) => cb(e.payload)),
 };

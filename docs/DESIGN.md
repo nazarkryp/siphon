@@ -45,6 +45,7 @@ The code is the source of truth. This file gives the rules that the code does no
 | Filter of a list | `Tabs` with a count |
 | A problem that blocks part of the app (a tool is missing) | `Banner tone="warning"` above the list |
 | Information that the user can dismiss | `Banner tone="neutral"` |
+| A newer Siphon version | `Banner tone="neutral"` above the tool banners, with "What’s new" and the primary "Install and restart". While it installs, the banner shows the progress and has no Dismiss |
 | Information inside a dialog that does not block the task ("You already downloaded this link") | `Banner tone="neutral"` without Dismiss |
 | A short result of an action ("Link copied.") or an error that has no place | `Notices` |
 | A task that needs input | `Dialog` |
@@ -76,6 +77,9 @@ The code is the source of truth. This file gives the rules that the code does no
   because the original file is already there. While it runs, the progress cell shows the merging
   tone with stripes and the Time-left column its estimate. A failed or interrupted copy uses the
   message row of a failed download, with the pill still Done.
+- An app update uses the tool install pattern: the progress text and a blue bar
+  (`UpdateProgress`), or the error in the failed tone. Release notes show as plain text in a
+  bordered box (`.app-update__notes`), 160 px high at most, and scroll inside it.
 - A link after a text in a progress cell (`.queue-row__sub--wrap`) goes to the next line when
   both do not fit. Never let "…" cut off a link.
 

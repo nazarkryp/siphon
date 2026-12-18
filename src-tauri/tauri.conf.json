@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Siphon",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "dev.siphon.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -35,6 +35,15 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVFQkI3QjJFQzYwMjE1QUUKUldTdUZRTEdMbnU3WHJXaHl4L2U3MHM0Mmhabmo5dUJuQytiSnhFSW9HK0VXNVhsREhoUUJWRVAK",
+      "endpoints": [
+        "https://app.nkryp.dev/updates/tauri/siphon/{{target}}/{{arch}}/{{current_version}}?channel=stable"
+      ]
+    }
   }
 }

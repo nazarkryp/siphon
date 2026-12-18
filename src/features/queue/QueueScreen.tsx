@@ -1,4 +1,5 @@
 import { WindowBar } from "../../components/WindowBar";
+import { AppUpdateBanner } from "../app-update/AppUpdateBanner";
 import { useStore } from "../../state/store";
 import { EmptyQueue } from "./EmptyQueue";
 import { FilterBar } from "./FilterBar";
@@ -18,6 +19,7 @@ export function QueueScreen() {
       </WindowBar>
       <main className="queue-screen">
         <LinkMessage link={link} />
+        <AppUpdateBanner />
         <ToolBanners />
         <FilterBar />
         {state.downloads.length === 0 ? <EmptyQueue /> : <QueueList />}

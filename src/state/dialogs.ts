@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type SettingsFocus = "folder" | "ffmpeg" | "ytDlp";
+export type SettingsFocus = "folder" | "ffmpeg" | "ytDlp" | "updates";
 
 export type DialogRequest =
   | { type: "addLink"; url: string; onAdded?: () => void }

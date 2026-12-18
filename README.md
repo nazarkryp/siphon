@@ -23,13 +23,44 @@ The first run compiles all Rust crates and takes some minutes.
 npm run tauri build
 ```
 
-The installers go to `src-tauri/target/release/bundle/`.
+The installers go to `src-tauri/target/release/bundle/`. This command also signs the update files, so it needs the signing key (see [Release](#release)).
 
 On macOS, this command builds the app and puts it in `/Applications`. It replaces an older `Siphon.app` there. Quit Siphon first.
 
 ```sh
 npm run install:mac
 ```
+
+## Release
+
+Siphon updates itself from App Center at <https://app.nkryp.dev> (app `siphon`). Download page: <https://app.nkryp.dev/apps/siphon>.
+
+Once on each machine: copy `.env.example` to `.env` and fill in the API key and the password of the signing key `~/.tauri/siphon.key`. Git ignores `.env`.
+
+Release a new version on the Mac:
+
+```sh
+npm run release:mac -- --version patch --notes NOTES.md
+```
+
+| Mac | Windows | Meaning |
+|---|---|---|
+| `--version patch` | `-Version patch` | New version: 1.0.0 → 1.0.1 |
+| `--version minor` | `-Version minor` | 1.0.0 → 1.1.0 |
+| `--version major` | `-Version major` | 1.0.0 → 2.0.0 |
+| `--version 2.0.0` | `-Version 2.0.0` | Exactly this version |
+| `--notes FILE` | `-Notes FILE` | Release notes. Used only when the release is created |
+| `--draft` | `-Draft` | Upload, but do not publish |
+| `--rebuild` | `-Rebuild` | Build even if nothing changed |
+| `--channel beta` | `-Channel beta` | Beta release. Default: `stable`. The app gets only `stable` |
+
+Without `--version`, the version stays. If a run fails after it set the version, run again without `--version`.
+
+Without `--draft`, users get the update at once. A published release cannot change. To fix it, publish a new version.
+
+Mac and Windows in one release: run the Mac with `--draft`, then pull the version change on the Windows PC and run `npm run release:win` there, without `-Version`.
+
+Details: `docs/release.md`.
 
 ## External tools
 
@@ -54,4 +85,5 @@ Siphon keeps `settings.json`, `downloads.json` and the installed tools in its ap
 - `docs/Siphon.html`: the design source.
 - `docs/DESIGN.md`: the design rules.
 - `docs/frontend.md`, `docs/contract.md`, `docs/resolve.md`, `docs/pipeline.md`, `docs/tools.md`, `docs/clipboard.md`: architecture and rules for each area.
+- `docs/release.md`: app updates, the signing key and the release scripts.
 - `CLAUDE.md`: the index of these docs, and the checks a change must pass.

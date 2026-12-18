@@ -189,6 +189,8 @@ export interface Settings {
   /** Default of the "Save in a compatible format" checkbox in Add link. */
   compatibleFormat: boolean;
   theme: Theme;
+  /** Look for a newer Siphon release when the app starts. */
+  checkAppUpdates: boolean;
 }
 
 export interface ToolStatus {
@@ -233,6 +235,22 @@ export interface AppState {
   settings: Settings;
   /** Null until the first tool detection ends. */
   tools: ToolsStatus | null;
+  /** The version of the running app, for example "0.1.0". */
+  appVersion: string;
+}
+
+/** A newer Siphon release on the update server. */
+export interface AppUpdate {
+  version: string;
+  /** Release notes in Markdown. Null when the release has none. */
+  notes: string | null;
+}
+
+/** Download progress of a Siphon update, in bytes. */
+export interface AppUpdateProgress {
+  downloaded: number;
+  /** Null when the server sends no size. */
+  total: number | null;
 }
 
 /** What the corner window for a copied link shows. */

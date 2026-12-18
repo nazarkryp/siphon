@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -9,23 +10,26 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use reqwest::Client;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::Update;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{self, PartSink};
 use crate::job::{MediaSource, PartState, SourceKind, StoredDownload, SubtitleSource};
 use crate::model::{
-    AddLinksResult, AddRequest, AppState, ClipboardPrompt, CompatibleCopy, CopyState, Download,
-    DownloadError, DownloadStatus, FailedLink, ProgressDetail, ResolveResult, ResolveStepState,
-    Settings, Theme, ToolUpdate, ToolUpdates, ToolsStatus,
+    AddLinksResult, AddRequest, AppState, AppUpdate, AppUpdateProgress, ClipboardPrompt,
+    CompatibleCopy, CopyState, Download, DownloadError, DownloadStatus, FailedLink, ProgressDetail,
+    ResolveResult, ResolveStepState, Settings, Theme, ToolUpdate, ToolUpdates, ToolsStatus,
 };
 use crate::net::{self, DlError};
 use crate::resolve::{self, Choice};
 use crate::tools_install::{self, ToolId};
-use crate::{clipboard, store, tools, util};
+use crate::{app_update, clipboard, store, tools, util};
 
 const RESOLVE_TTL: Duration = Duration::from_secs(60 * 60);
 const SAVE_INTERVAL: Duration = Duration::from_secs(2);
+/// How long Siphon waits for the running jobs to stop before it installs an update.
+const EXIT_WAIT: Duration = Duration::from_secs(5);
 
 enum StopReason {
     Pause,
@@ -35,6 +39,9 @@ enum StopReason {
     },
     /// The user keeps the original file and skips the MP4 copy.
     SkipCopy,
+    /// Siphon quits to install an update. The download waits in the queue and starts again
+    /// after the restart.
+    Exit,
 }
 
 struct Run {
@@ -146,6 +153,12 @@ pub struct Core {
     installing: Mutex<HashSet<ToolId>>,
     /// False until the first detection ends. Until then `tools` shows nothing as found.
     tools_detected: watch::Sender<bool>,
+    /// The newest release from the last update check.
+    app_update: Mutex<Option<Update>>,
+    /// True while an update downloads and installs.
+    updating: AtomicBool,
+    /// True after the jobs stopped for an update install. No new job starts.
+    closing: AtomicBool,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -427,6 +440,9 @@ impl Core {
             clipboard_link: Mutex::new(None),
             installing: Mutex::new(HashSet::new()),
             tools_detected: watch::Sender::new(false),
+            app_update: Mutex::new(None),
+            updating: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
         })
     }
 
@@ -447,6 +463,7 @@ impl Core {
                 .collect(),
             settings: s.settings.clone(),
             tools: self.tools_detected.borrow().then(|| s.tools.clone()),
+            app_version: self.app.package_info().version.to_string(),
         }
     }
 
@@ -985,6 +1002,9 @@ impl Core {
 
     /// Starts a waiting download now, also when all slots are busy.
     pub fn start_now(self: &Arc<Self>, id: &str) -> CmdResult<()> {
+        if self.closing.load(Ordering::SeqCst) {
+            return Err("Siphon is closing to install an update.".into());
+        }
         let token = self.with_entry(id, |e, tools| {
             if e.run.is_some() {
                 return Err("This download is already running.".into());
@@ -1202,6 +1222,10 @@ impl Core {
     }
 
     pub fn schedule(self: &Arc<Self>) {
+        if self.closing.load(Ordering::SeqCst) {
+            self.flush(false);
+            return;
+        }
         let to_start = {
             let mut s = self.lock();
             let State {
@@ -1683,6 +1707,7 @@ impl Core {
                 match stop {
                     Some(StopReason::SkipCopy) => {}
                     Some(StopReason::Pause) => v.status = DownloadStatus::Paused,
+                    Some(StopReason::Exit) => v.status = DownloadStatus::Queued,
                     Some(StopReason::Cancel) => {
                         v.status = DownloadStatus::Failed;
                         v.error = Some(cancelled_error());
@@ -1773,6 +1798,78 @@ impl Core {
             self.save_now();
             self.flush(false);
         }
+    }
+
+    // ---- app updates ----
+
+    /// Asks the update server for a newer Siphon. Keeps the result for `install_app_update`.
+    pub async fn check_app_update(&self) -> CmdResult<Option<AppUpdate>> {
+        let update = app_update::check(&self.app).await?;
+        let view = update.as_ref().map(app_update::view);
+        *self.app_update.lock().unwrap_or_else(|p| p.into_inner()) = update;
+        Ok(view)
+    }
+
+    /// Downloads and verifies the update from the last check, stops the running jobs, installs
+    /// the update and restarts Siphon. Returns only when a step fails. The jobs then go on.
+    pub async fn install_app_update(self: &Arc<Self>) -> CmdResult<()> {
+        if cfg!(debug_assertions) {
+            return Err("A development build cannot install updates. Use a release build.".into());
+        }
+        let update = self
+            .app_update
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+            .ok_or("Check for updates first.")?;
+        if self.updating.swap(true, Ordering::SeqCst) {
+            return Err("The update is already installing.".into());
+        }
+        let result = self.download_and_install(&update).await;
+        self.updating.store(false, Ordering::SeqCst);
+        if self.closing.swap(false, Ordering::SeqCst) {
+            // The install failed after the jobs stopped. They wait as Queued. Start them again.
+            self.schedule();
+        }
+        result
+    }
+
+    async fn download_and_install(self: &Arc<Self>, update: &Update) -> CmdResult<()> {
+        let app = self.app.clone();
+        let bytes = app_update::download(update, move |downloaded, total| {
+            let _ = app.emit(
+                "app-update-progress",
+                AppUpdateProgress { downloaded, total },
+            );
+        })
+        .await?;
+        app_update::verify(update, &bytes)?;
+        self.stop_for_exit().await;
+        app_update::install(update, &bytes)?;
+        self.app.restart()
+    }
+
+    /// Stops every running job with `StopReason::Exit`, so it comes back as Queued after the
+    /// restart, and saves the list. No new job starts after this call. A job that does not stop
+    /// within `EXIT_WAIT` is saved as it is and comes back as Paused.
+    async fn stop_for_exit(self: &Arc<Self>) {
+        self.closing.store(true, Ordering::SeqCst);
+        for e in self.lock().entries.iter_mut() {
+            if let Some(run) = &mut e.run {
+                run.stop = Some(StopReason::Exit);
+                run.cancel.cancel();
+            }
+        }
+        let deadline = Instant::now() + EXIT_WAIT;
+        while self.has_running_jobs() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        self.flush(false);
+        self.save_now();
+    }
+
+    fn has_running_jobs(&self) -> bool {
+        self.lock().entries.iter().any(|e| e.run.is_some())
     }
 
     // ---- events and persistence ----

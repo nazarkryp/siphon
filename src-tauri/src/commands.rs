@@ -9,8 +9,8 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::core::{Core, free_space as disk_free_space};
 use crate::model::{
-    AddLinksResult, AddRequest, AppState, ClipboardPrompt, Download, ResolveResult, Settings,
-    ToolUpdates, ToolsStatus,
+    AddLinksResult, AddRequest, AppState, AppUpdate, ClipboardPrompt, Download, ResolveResult,
+    Settings, ToolUpdates, ToolsStatus,
 };
 use crate::tools_install::ToolId;
 
@@ -130,6 +130,16 @@ pub async fn check_tool_updates(core: Core_<'_>) -> CmdResult<ToolUpdates> {
 #[tauri::command]
 pub async fn install_tool(core: Core_<'_>, tool: ToolId) -> CmdResult<ToolsStatus> {
     core.install_tool(tool).await
+}
+
+#[tauri::command]
+pub async fn check_app_update(core: Core_<'_>) -> CmdResult<Option<AppUpdate>> {
+    core.check_app_update().await
+}
+
+#[tauri::command]
+pub async fn install_app_update(core: Core_<'_>) -> CmdResult<()> {
+    core.install_app_update().await
 }
 
 #[tauri::command]

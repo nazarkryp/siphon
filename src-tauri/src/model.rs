@@ -266,6 +266,9 @@ pub struct Settings {
     pub compatible_format: bool,
     #[serde(default)]
     pub theme: Theme,
+    /// Look for a newer Siphon release when the app starts.
+    #[serde(default = "default_true")]
+    pub check_app_updates: bool,
 }
 
 fn default_true() -> bool {
@@ -374,6 +377,26 @@ pub struct AppState {
     pub settings: Settings,
     /// None until the first tool detection ends.
     pub tools: Option<ToolsStatus>,
+    /// The version of the running app, for example `0.1.0`.
+    pub app_version: String,
+}
+
+/// A newer Siphon release on the update server.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdate {
+    pub version: String,
+    /// Release notes in Markdown. None when the release has none.
+    pub notes: Option<String>,
+}
+
+/// Download progress of a Siphon update, in bytes.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateProgress {
+    pub downloaded: u64,
+    /// None when the server sends no size.
+    pub total: Option<u64>,
 }
 
 /// What the corner window for a copied link shows.

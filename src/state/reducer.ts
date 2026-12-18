@@ -1,5 +1,7 @@
 import type {
   AppState,
+  AppUpdate,
+  AppUpdateProgress,
   Download,
   Settings,
   ToolId,
@@ -37,6 +39,10 @@ export interface StoreState {
   removedWhileLoading: string[];
   settings: Settings | null;
   tools: ToolsStatus | null;
+  /** The version of the running app. Empty until the first load. */
+  appVersion: string;
+  /** Siphon's own update. Checked at start when `checkAppUpdates` is on, and from Settings. */
+  appUpdate: AppUpdateState;
   expanded: Record<string, boolean>;
   /** Ids of the selected queue rows. */
   selected: Record<string, true>;
@@ -52,6 +58,15 @@ export type ToolUpdatesState =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "done"; updates: ToolUpdates };
+
+export type AppUpdateState =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "upToDate" }
+  | { status: "available"; update: AppUpdate; dismissed: boolean }
+  | { status: "installing"; update: AppUpdate; progress: AppUpdateProgress | null }
+  /** `update` is null when the check failed, and set when the install failed. */
+  | { status: "failed"; message: string; update: AppUpdate | null };
 
 export type Action =
   | { type: "loadStarted" }
@@ -75,7 +90,14 @@ export type Action =
   | { type: "installSucceeded"; tool: ToolId; tools: ToolsStatus }
   | { type: "installFailed"; tool: ToolId; message: string }
   | { type: "updateCheckStarted" }
-  | { type: "updateCheckFinished"; updates: ToolUpdates };
+  | { type: "updateCheckFinished"; updates: ToolUpdates }
+  | { type: "appUpdateCheckStarted" }
+  | { type: "appUpdateChecked"; update: AppUpdate | null }
+  | { type: "appUpdateCheckFailed"; message: string }
+  | { type: "appUpdateDismissed" }
+  | { type: "appUpdateInstallStarted"; update: AppUpdate }
+  | { type: "appUpdateProgressed"; progress: AppUpdateProgress }
+  | { type: "appUpdateInstallFailed"; update: AppUpdate; message: string };
 
 export const initialState: StoreState = {
   load: { status: "loading" },
@@ -83,6 +105,8 @@ export const initialState: StoreState = {
   removedWhileLoading: [],
   settings: null,
   tools: null,
+  appVersion: "",
+  appUpdate: { status: "idle" },
   expanded: {},
   selected: {},
   filter: "all",
@@ -122,6 +146,7 @@ export function reducer(state: StoreState, action: Action): StoreState {
         removedWhileLoading: [],
         settings: action.state.settings,
         tools: state.tools ?? action.state.tools,
+        appVersion: action.state.appVersion,
       };
     case "loadFailed":
       return { ...state, load: { status: "error", message: action.message } };
@@ -208,5 +233,30 @@ export function reducer(state: StoreState, action: Action): StoreState {
       return { ...state, toolUpdates: { status: "checking" } };
     case "updateCheckFinished":
       return { ...state, toolUpdates: { status: "done", updates: action.updates } };
+    case "appUpdateCheckStarted":
+      return { ...state, appUpdate: { status: "checking" } };
+    case "appUpdateChecked":
+      return {
+        ...state,
+        appUpdate: action.update
+          ? { status: "available", update: action.update, dismissed: false }
+          : { status: "upToDate" },
+      };
+    case "appUpdateCheckFailed":
+      return { ...state, appUpdate: { status: "failed", message: action.message, update: null } };
+    case "appUpdateDismissed":
+      if (state.appUpdate.status !== "available") return state;
+      return { ...state, appUpdate: { ...state.appUpdate, dismissed: true } };
+    case "appUpdateInstallStarted":
+      return { ...state, appUpdate: { status: "installing", update: action.update, progress: null } };
+    case "appUpdateProgressed":
+      // A late event after a failed install must not bring the progress back.
+      if (state.appUpdate.status !== "installing") return state;
+      return { ...state, appUpdate: { ...state.appUpdate, progress: action.progress } };
+    case "appUpdateInstallFailed":
+      return {
+        ...state,
+        appUpdate: { status: "failed", message: action.message, update: action.update },
+      };
   }
 }
