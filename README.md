@@ -25,6 +25,12 @@ npm run tauri build
 
 The installers go to `src-tauri/target/release/bundle/`.
 
+On macOS, this command builds the app and puts it in `/Applications`. It replaces an older `Siphon.app` there. Quit Siphon first.
+
+```sh
+npm run install:mac
+```
+
 ## External tools
 
 - Siphon uses yt-dlp to resolve links from video sites.
@@ -46,4 +52,6 @@ Siphon keeps `settings.json`, `downloads.json` and the installed tools in its ap
 
 - `docs/app.md`: requirements and the feature list.
 - `docs/Siphon.html`: the design source.
-- `CLAUDE.md`: architecture, the Rust–UI contract, backend rules, and the checks a change must pass.
+- `docs/DESIGN.md`: the design rules.
+- `docs/frontend.md`, `docs/contract.md`, `docs/resolve.md`, `docs/pipeline.md`, `docs/tools.md`, `docs/clipboard.md`: architecture and rules for each area.
+- `CLAUDE.md`: the index of these docs, and the checks a change must pass.
