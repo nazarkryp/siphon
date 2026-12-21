@@ -60,7 +60,7 @@ Without `--draft`, users get the update at once. A published release cannot chan
 
 Mac and Windows in one release: run the Mac with `--draft`, then pull the version change on the Windows PC and run `npm run release:win` there, without `-Version`.
 
-Details: `docs/release.md`.
+Guide: `docs/RELEASING.md`.
 
 ## External tools
 
@@ -85,5 +85,6 @@ Siphon keeps `settings.json`, `downloads.json` and the installed tools in its ap
 - `docs/Siphon.html`: the design source.
 - `docs/DESIGN.md`: the design rules.
 - `docs/frontend.md`, `docs/contract.md`, `docs/resolve.md`, `docs/pipeline.md`, `docs/tools.md`, `docs/clipboard.md`: architecture and rules for each area.
+- `docs/RELEASING.md`: how to release a new version.
 - `docs/release.md`: app updates, the signing key and the release scripts.
 - `CLAUDE.md`: the index of these docs, and the checks a change must pass.
