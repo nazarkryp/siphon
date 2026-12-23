@@ -40,9 +40,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVFQkI3QjJFQzYwMjE1QUUKUldTdUZRTEdMbnU3WHJXaHl4L2U3MHM0Mmhabmo5dUJuQytiSnhFSW9HK0VXNVhsREhoUUJWRVAK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc2RUJBNEZEQjkyRjVBMDkKUldRSldpKzUvYVRyZHFqK0RKOFVBV0ZERmxVaFgwaXhWMGpPRFJFNjF1UXk1UXliQWMrTE9EbGUK",
       "endpoints": [
-        "https://app.nkryp.dev/updates/tauri/siphon/{{target}}/{{arch}}/{{current_version}}?channel=stable"
+        "https://dl.nkryp.dev/siphon/updates?platform={{target}}&arch={{arch}}&version={{current_version}}&channel=stable"
       ]
     }
   }

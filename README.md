@@ -33,9 +33,12 @@ npm run install:mac
 
 ## Release
 
-Siphon updates itself from App Center at <https://app.nkryp.dev> (app `siphon`). Download page: <https://app.nkryp.dev/apps/siphon>.
+Siphon updates itself from NKryp (`dl.nkryp.dev`, product `siphon`). Releases are managed at <https://admin.nkryp.dev>. Installers of the latest stable release:
 
-Once on each machine: copy `.env.example` to `.env` and fill in the API key and the password of the signing key `~/.tauri/siphon.key`. Git ignores `.env`.
+- Windows: <https://dl.nkryp.dev/siphon/latest/windows-x64.exe>
+- macOS (Apple Silicon): <https://dl.nkryp.dev/siphon/latest/macos-arm64.dmg>
+
+Once on each machine: copy `.env.example` to `.env` and fill in the API key. Put the signing key at `~/.tauri/siphon.key`. It has no password. Git ignores `.env`.
 
 Release a new version on the Mac:
 
@@ -52,11 +55,10 @@ npm run release:mac -- --version patch --notes NOTES.md
 | `--notes FILE` | `-Notes FILE` | Release notes. Used only when the release is created |
 | `--draft` | `-Draft` | Upload, but do not publish |
 | `--rebuild` | `-Rebuild` | Build even if nothing changed |
-| `--channel beta` | `-Channel beta` | Beta release. Default: `stable`. The app gets only `stable` |
 
 Without `--version`, the version stays. If a run fails after it set the version, run again without `--version`.
 
-Without `--draft`, users get the update at once. A published release cannot change. To fix it, publish a new version.
+Without `--draft`, the script publishes the release. Users get it after you promote it to `stable` in the NKryp admin. A published release cannot change. To fix it, publish a new version.
 
 Mac and Windows in one release: run the Mac with `--draft`, then pull the version change on the Windows PC and run `npm run release:win` there, without `-Version`.
 

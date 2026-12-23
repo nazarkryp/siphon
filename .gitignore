@@ -26,7 +26,7 @@ dist-ssr
 # Python
 __pycache__
 
-# Release files for App Center (scripts/release-*.sh, release-*.ps1)
+# Release files for NKryp (scripts/release-*.sh, release-*.ps1)
 /publish/
 # Release secrets (see docs/release.md)
 .env

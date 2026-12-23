@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Builds a signed Siphon release for macOS (Apple Silicon) and uploads it to App Center.
+# Builds a signed Siphon release for macOS (Apple Silicon) and uploads it to NKryp.
 # Steps and the needed keys: docs/release.md.
 #
-# Usage: release-mac.sh [--version patch|minor|major|X.Y.Z] [--channel stable|beta] [--notes FILE]
-#                       [--draft] [--rebuild]
+# Usage: release-mac.sh [--version patch|minor|major|X.Y.Z] [--notes FILE] [--draft] [--rebuild]
 #
 # The script publishes the release. --draft only uploads, so another machine can add its files
-# and publish.
+# and publish. Users get a published release after you promote it to stable in the NKryp admin.
 # --version sets the new version in tauri.conf.json, package.json, package-lock.json and
 # Cargo.toml. Without it, the script keeps the current version.
 #
@@ -14,8 +13,7 @@
 # the build is newer than it (see newer_input). --rebuild always builds.
 set -euo pipefail
 
-SERVER="https://app.nkryp.dev"
-APP="siphon"
+PRODUCT="siphon"
 KEY_FILE="$HOME/.tauri/siphon.key"
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -82,15 +80,14 @@ set_version() {
   sed -i '' "1,/^version = /s/^version = \".*\"/version = \"$1\"/" src-tauri/Cargo.toml
 }
 
-channel="stable" notes="" publish=1 rebuild=0 new_version=""
+notes="" publish=1 rebuild=0 new_version=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ $# -ge 2 ] || fail "--version needs a value."; new_version="$2"; shift 2 ;;
-    --channel) [ $# -ge 2 ] || fail "--channel needs a value."; channel="$2"; shift 2 ;;
     --notes) [ $# -ge 2 ] || fail "--notes needs a value."; notes="$2"; shift 2 ;;
     --draft) publish=0; shift ;;
     --rebuild) rebuild=1; shift ;;
-    *) fail "unknown option: $1. Usage: release-mac.sh [--version patch|minor|major|X.Y.Z] [--channel stable|beta] [--notes FILE] [--draft] [--rebuild]" ;;
+    *) fail "unknown option: $1. Usage: release-mac.sh [--version patch|minor|major|X.Y.Z] [--notes FILE] [--draft] [--rebuild]" ;;
   esac
 done
 
@@ -103,9 +100,9 @@ CONF="src-tauri/tauri.conf.json"
 case "$(jq -r '.plugins.updater.pubkey' "$CONF")" in
   ""|SET-ME*) fail "plugins.updater.pubkey in $CONF has no public key. See docs/release.md." ;;
 esac
-[ -n "${APP_CENTER_API_KEY:-}" ] || fail "the environment variable APP_CENTER_API_KEY is empty."
+[ -n "${NKRYP_API_KEY:-}" ] || fail "the environment variable NKRYP_API_KEY is empty."
 [ -z "$notes" ] || [ -f "$notes" ] || fail "notes file not found: $notes"
-# publish.sh runs from the repository root, so it gets the notes path as an absolute path.
+# nkryp-release.sh runs from the repository root, so it gets the notes path as an absolute path.
 [ -z "$notes" ] || notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
 
 version="$(jq -r '.version' "$CONF")"
@@ -146,15 +143,15 @@ fi
 [ -f "$update" ] && [ -f "$update.sig" ] || fail "the build wrote no $update with a .sig file."
 [ -f "$installer" ] || fail "the build wrote no $installer."
 
+# nkryp-release.sh uploads every <os>-<arch> folder in publish/, so an old one must not stay there.
+rm -rf publish
 out="publish/macos-arm64"
-rm -rf "$out"
 mkdir -p "$out/update" "$out/installer"
 cp "$update" "$out/update/Siphon_${version}_aarch64.app.tar.gz"
 cp "$update.sig" "$out/update/Siphon_${version}_aarch64.app.tar.gz.sig"
 cp "$installer" "$out/installer/"
 
-args=(--server "$SERVER" --app "$APP" --version "$version" --channel "$channel"
-  --os macos --arch arm64 --dir "$out")
+args=(--product "$PRODUCT" --version "$version" --dir publish)
 [ -z "$notes" ] || args+=(--notes "$notes")
 [ "$publish" -eq 0 ] || args+=(--publish)
-exec bash scripts/publish.sh "${args[@]}"
+exec bash scripts/nkryp-release.sh "${args[@]}"

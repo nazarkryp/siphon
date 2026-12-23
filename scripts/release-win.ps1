@@ -1,11 +1,11 @@
-# Builds a signed Siphon release for Windows (x64) and uploads it to App Center.
-# Steps and the needed keys: docs/release.md. Needs PowerShell 7 or later (pwsh).
+# Builds a signed Siphon release for Windows (x64) and uploads it to NKryp.
+# Steps and the needed keys: docs/release.md. Needs PowerShell 7 or later (pwsh),
+# Git for Windows (its bash runs nkryp-release.sh) and jq.
 #
-# Usage: release-win.ps1 [-Version patch|minor|major|X.Y.Z] [-Channel stable|beta] [-Notes FILE]
-#                        [-Draft] [-Rebuild]
+# Usage: release-win.ps1 [-Version patch|minor|major|X.Y.Z] [-Notes FILE] [-Draft] [-Rebuild]
 #
 # The script publishes the release. -Draft only uploads, so another machine can add its files
-# and publish.
+# and publish. Users get a published release after you promote it to stable in the NKryp admin.
 # -Version sets the new version in tauri.conf.json, package.json, package-lock.json and
 # Cargo.toml. Without it, the script keeps the current version.
 #
@@ -14,8 +14,6 @@
 [CmdletBinding()]
 param(
     [string]$Version,
-    [ValidateSet('stable', 'beta')]
-    [string]$Channel = 'stable',
     [string]$Notes,
     [switch]$Draft,
     [switch]$Rebuild
@@ -23,8 +21,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Server = 'https://app.nkryp.dev'
-$App = 'siphon'
+$Product = 'siphon'
+# The full path: a plain `bash` can start the one of WSL.
+$Bash = Join-Path $env:ProgramFiles 'Git/bin/bash.exe'
 $KeyFile = Join-Path $HOME '.tauri/siphon.key'
 
 function Fail([string]$Message) {
@@ -108,6 +107,8 @@ function Set-AppVersion([string]$New) {
 }
 
 if (-not $IsWindows) { Fail 'this script works only on Windows.' }
+if (-not (Test-Path $Bash -PathType Leaf)) { Fail "Git for Windows is not installed: $Bash not found." }
+if (-not (Get-Command jq -ErrorAction Ignore)) { Fail 'jq is not installed.' }
 Set-Location (Join-Path $PSScriptRoot '..')
 Import-EnvFile '.env'
 
@@ -116,7 +117,7 @@ $pubkey = $conf.plugins.updater.pubkey
 if (-not $pubkey -or $pubkey.StartsWith('SET-ME')) {
     Fail 'plugins.updater.pubkey in src-tauri/tauri.conf.json has no public key. See docs/release.md.'
 }
-if (-not $env:APP_CENTER_API_KEY) { Fail 'the environment variable APP_CENTER_API_KEY is empty.' }
+if (-not $env:NKRYP_API_KEY) { Fail 'the environment variable NKRYP_API_KEY is empty.' }
 if ($Notes) {
     if (-not (Test-Path $Notes -PathType Leaf)) { Fail "notes file not found: $Notes" }
     $Notes = (Resolve-Path $Notes).Path
@@ -160,22 +161,15 @@ if (-not (Test-Path $setup) -or -not (Test-Path "$setup.sig")) {
 }
 
 # The NSIS setup is the update file and the installer. Its .sig goes only to update/.
+# nkryp-release.sh uploads every <os>-<arch> folder in publish/, so an old one must not stay there.
+if (Test-Path publish) { Remove-Item publish -Recurse -Force }
 $out = 'publish/windows-x64'
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Path "$out/update", "$out/installer" | Out-Null
 Copy-Item $setup, "$setup.sig" "$out/update/"
 Copy-Item $setup "$out/installer/"
 
-$publishArgs = @{
-    Server  = $Server
-    App     = $App
-    Version = $version
-    Channel = $Channel
-    Os      = 'windows'
-    Arch    = 'x64'
-    Dir     = $out
-}
-if ($Notes) { $publishArgs.Notes = $Notes }
-if (-not $Draft) { $publishArgs.Publish = $true }
-& "$PSScriptRoot/publish.ps1" @publishArgs
+$releaseArgs = @('--product', $Product, '--version', $version, '--dir', 'publish')
+if ($Notes) { $releaseArgs += '--notes', $Notes.Replace('\', '/') }
+if (-not $Draft) { $releaseArgs += '--publish' }
+& $Bash scripts/nkryp-release.sh @releaseArgs
 exit $LASTEXITCODE

@@ -1,4 +1,4 @@
-//! Siphon's own updates from App Center: check the feed, download, verify, install.
+//! Siphon's own updates from NKryp: check the feed, download, verify, install.
 //! `Core` keeps the found update and restarts the app. The feed URL and the public key are in
 //! `tauri.conf.json` (`plugins.updater`).
 

@@ -148,8 +148,8 @@ If more than one stream or quality is found, you choose one. The best quality is
     - install and update ffmpeg and yt-dlp
     - Siphon version, "Check for updates" and "check for updates at start" on/off (see feature 25)
     - theme: system, light or dark
-25. App updates. Siphon gets new versions from its App Center update server
-    (`app.nkryp.dev`). At start (setting on by default) and on "Check for updates" in Settings,
+25. App updates. Siphon gets new versions from its NKryp update server
+    (`dl.nkryp.dev`). At start (setting on by default) and on "Check for updates" in Settings,
     Siphon asks the server for a newer release. When one exists, a banner above the list shows the
     version with "What’s new" (Settings, with the release notes) and "Install and restart".
     Siphon installs an update only after this click. It downloads the update, checks its signature,
