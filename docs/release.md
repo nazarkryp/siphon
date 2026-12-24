@@ -9,7 +9,7 @@ update feed and the files are at `https://dl.nkryp.dev`.
 | Part | Where |
 |---|---|
 | Feed URL and public key | `src-tauri/tauri.conf.json`, `plugins.updater` (channel `stable`) |
-| Update files and `.sig` files | `bundle.createUpdaterArtifacts: true` |
+| Update files and `.sig` files | `bundle.createUpdaterArtifacts: true` in `src-tauri/tauri.release.conf.json`. Only the release scripts use this file |
 | Check, download, verify, install | `src-tauri/src/app_update.rs`, `Core::check_app_update` / `install_app_update` |
 | Upload to NKryp | `scripts/nkryp-release.sh`, a copy from the NKryp release guide. Do not edit it here |
 | Build and upload | `scripts/release-mac.sh` (`npm run release:mac`), `scripts/release-win.ps1` (`npm run release:win`) |
@@ -88,7 +88,8 @@ names; copy it to `.env` on each machine and fill in the values.
   `src-tauri/gen` and Markdown files. Every other file counts, so a new input causes a build, not a
   stale release.
 - A development build (`npm run tauri dev`) checks for updates but cannot install them.
-- `npm run install:mac` builds without update files, so it needs no signing key.
+- `npm run tauri build` and `npm run install:mac` build without update files, so they need no signing
+  key. `release-win.ps1` builds again when the installer is newer than its `.sig` file.
 - The install verifies the signature before Siphon stops the running downloads. A file with a
   wrong signature changes nothing.
 

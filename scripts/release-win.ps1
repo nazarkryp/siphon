@@ -123,22 +123,26 @@ if ($Notes) {
     $Notes = (Resolve-Path $Notes).Path
 }
 
-$version = $conf.version
+# Not $version: PowerShell ignores case, so that is the parameter $Version.
+$appVersion = $conf.version
 if ($Version) {
-    $next = Get-NextVersion $version $Version
-    if ($next -ne $version) {
+    $next = Get-NextVersion $appVersion $Version
+    if ($next -ne $appVersion) {
         Set-AppVersion $next
-        Write-Host "Version: $version -> $next"
-        $version = $next
+        Write-Host "Version: $appVersion -> $next"
+        $appVersion = $next
     }
 }
-$setup = "src-tauri/target/release/bundle/nsis/Siphon_${version}_x64-setup.exe"
+$setup = "src-tauri/target/release/bundle/nsis/Siphon_${appVersion}_x64-setup.exe"
 
 $reason = $null
 if ($Rebuild) {
     $reason = '-Rebuild'
 } elseif (-not (Test-Path $setup) -or -not (Test-Path "$setup.sig")) {
-    $reason = "no build of $version yet"
+    $reason = "no signed build of $appVersion yet"
+} elseif ((Get-Item "$setup.sig").LastWriteTimeUtc -lt (Get-Item $setup).LastWriteTimeUtc) {
+    # `npm run tauri build` replaces the setup but leaves the .sig of the build before it.
+    $reason = 'the last build is not signed'
 } else {
     $changed = Get-NewerInput $setup
     if ($changed) { $reason = "$changed changed" }
@@ -149,11 +153,11 @@ if ($reason) {
         if (-not (Test-Path $KeyFile)) { Fail "no signing key: set TAURI_SIGNING_PRIVATE_KEY or create $KeyFile." }
         $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw $KeyFile
     }
-    Write-Host "Building Siphon $version for Windows (x64): $reason ..."
-    npm run tauri -- build --bundles nsis
+    Write-Host "Building Siphon $appVersion for Windows (x64): $reason ..."
+    npm run tauri -- build --bundles nsis --config src-tauri/tauri.release.conf.json
     if ($LASTEXITCODE -ne 0) { Fail 'the build failed.' }
 } else {
-    Write-Host "Nothing changed since the last build of Siphon $version. Using it. (-Rebuild builds again.)"
+    Write-Host "Nothing changed since the last build of Siphon $appVersion. Using it. (-Rebuild builds again.)"
 }
 
 if (-not (Test-Path $setup) -or -not (Test-Path "$setup.sig")) {
@@ -168,7 +172,7 @@ New-Item -ItemType Directory -Path "$out/update", "$out/installer" | Out-Null
 Copy-Item $setup, "$setup.sig" "$out/update/"
 Copy-Item $setup "$out/installer/"
 
-$releaseArgs = @('--product', $Product, '--version', $version, '--dir', 'publish')
+$releaseArgs = @('--product', $Product, '--version', $appVersion, '--dir', 'publish')
 if ($Notes) { $releaseArgs += '--notes', $Notes.Replace('\', '/') }
 if (-not $Draft) { $releaseArgs += '--publish' }
 & $Bash scripts/nkryp-release.sh @releaseArgs

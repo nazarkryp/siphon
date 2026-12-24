@@ -23,7 +23,7 @@ The first run compiles all Rust crates and takes some minutes.
 npm run tauri build
 ```
 
-The installers go to `src-tauri/target/release/bundle/`. This command also signs the update files, so it needs the signing key (see [Release](#release)).
+The installers go to `src-tauri/target/release/bundle/`. This command makes no update files, so it needs no signing key. For a release, use the release scripts (see [Release](#release)).
 
 On macOS, this command builds the app and puts it in `/Applications`. It replaces an older `Siphon.app` there. Quit Siphon first.
 

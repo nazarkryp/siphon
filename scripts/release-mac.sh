@@ -135,7 +135,7 @@ if [ -n "$reason" ]; then
     export TAURI_SIGNING_PRIVATE_KEY
   fi
   echo "Building Siphon $version for macOS (arm64): $reason ..."
-  npm run tauri -- build --bundles app,dmg
+  npm run tauri -- build --bundles app,dmg --config src-tauri/tauri.release.conf.json
 else
   echo "Nothing changed since the last build of Siphon $version. Using it. (--rebuild builds again.)"
 fi

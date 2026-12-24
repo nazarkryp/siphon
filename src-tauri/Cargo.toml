@@ -1,6 +1,6 @@
 [package]
 name = "siphon"
-version = "1.0.0"
+version = "1.0.2"
 description = "Siphon — a small video and file downloader"
 authors = ["Nazarii Krypiak"]
 edition = "2024"

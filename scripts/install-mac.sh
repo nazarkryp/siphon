@@ -12,8 +12,7 @@ cd "$(dirname "$0")/.."
 SRC="src-tauri/target/release/bundle/macos/Siphon.app"
 DEST="/Applications/Siphon.app"
 
-# A local build makes no update files, so it needs no signing key.
-npm run tauri -- build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+npm run tauri -- build --bundles app
 
 if pgrep -f "$DEST/Contents/MacOS/" >/dev/null; then
   echo "Siphon is running. Quit it and run this command again." >&2
